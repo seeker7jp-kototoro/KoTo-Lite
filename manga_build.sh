@@ -1,0 +1,88 @@
+#!/bin/bash
+set -euo pipefail
+# KoTo Lite manga-only build. Runs inside the upstream Kototoro v2.5.5 checkout; lite/ is the KoTo Lite repo.
+
+### Patch (same patch as lite2nt)
+grep -oP "echo '\K[A-Za-z0-9+/=]+(?=')" lite/.github/workflows/lite2nt.yml | tr -d '\n' | base64 -d | gunzip > /tmp/patch.py
+python3 /tmp/patch.py
+
+
+### Patch notification small icon
+echo 'aW1wb3J0IHJlCmRlZiByZChwKTogcmV0dXJuIG9wZW4ocCwgZW5jb2Rpbmc9J3V0Zi04JykucmVhZCgpCmRlZiB3cihwLCBzKTogb3BlbihwLCAndycsIGVuY29kaW5nPSd1dGYtOCcpLndyaXRlKHMpClIgPSAnYXBwL3NyYy9tYWluL3Jlcy8nCnggPSByZChSICsgJ2RyYXdhYmxlL2tvdG9faWNfbW9uby54bWwnKQpkID0gcmUuZmluZGFsbChyJ2FuZHJvaWQ6cGF0aERhdGE9IihbXiJdKykiJywgeCkKbnVtcyA9IFtmbG9hdChuKSBmb3IgZGQgaW4gZCBmb3IgbiBpbiByZS5maW5kYWxsKHInLT9cZCtcLj9cZConLCBkZCldCnhzLCB5cyA9IG51bXNbMDo6Ml0sIG51bXNbMTo6Ml0KeDAsIHgxLCB5MCwgeTEgPSBtaW4oeHMpLCBtYXgoeHMpLCBtaW4oeXMpLCBtYXgoeXMpCnNpZGUgPSBtYXgoeDEgLSB4MCwgeTEgLSB5MCkgKiAxLjA2CmN4LCBjeSA9ICh4MCArIHgxKSAvIDIsICh5MCArIHkxKSAvIDIKb3gsIG95ID0gY3ggLSBzaWRlIC8gMiwgY3kgLSBzaWRlIC8gMgpwYXRocyA9ICcnLmpvaW4oJyAgICAgICAgPHBhdGggYW5kcm9pZDpmaWxsQ29sb3I9IiNGRkZGRkYiIGFuZHJvaWQ6ZmlsbFR5cGU9ImV2ZW5PZGQiIGFuZHJvaWQ6cGF0aERhdGE9IiVzIi8+XG4nICUgZGQgZm9yIGRkIGluIGQpCm91dCA9ICgnPD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0idXRmLTgiPz5cbjx2ZWN0b3IgeG1sbnM6YW5kcm9pZD0iaHR0cDovL3NjaGVtYXMuYW5kcm9pZC5jb20vYXBrL3Jlcy9hbmRyb2lkIlxuJwogICAgICAgJyAgICBhbmRyb2lkOndpZHRoPSIyNGRwIlxuICAgIGFuZHJvaWQ6aGVpZ2h0PSIyNGRwIlxuICAgIGFuZHJvaWQ6dmlld3BvcnRXaWR0aD0iJS4yZiJcbiAgICBhbmRyb2lkOnZpZXdwb3J0SGVpZ2h0PSIlLjJmIj5cbicKICAgICAgICcgICAgPGdyb3VwIGFuZHJvaWQ6dHJhbnNsYXRlWD0iJS4yZiIgYW5kcm9pZDp0cmFuc2xhdGVZPSIlLjJmIj5cbiVzICAgIDwvZ3JvdXA+XG48L3ZlY3Rvcj5cbicpICUgKHNpZGUsIHNpZGUsIC1veCwgLW95LCBwYXRocykKd3IoUiArICdkcmF3YWJsZS9rb3RvX2ljX3N0YXQueG1sJywgb3V0KQpmID0gJ2FwcC9zcmMvbWFpbi9rb3RsaW4vb3JnL3NrZXBzdW4va290b3Rvcm8vZG93bmxvYWQvdWkvd29ya2VyL0Rvd25sb2FkTm90aWZpY2F0aW9uRmFjdG9yeS5rdCcKayA9IHJkKGYpCm4gPSBrLmNvdW50KCdhbmRyb2lkLlIuZHJhd2FibGUuc3RhdF8nKQprID0gay5yZXBsYWNlKCdhbmRyb2lkLlIuZHJhd2FibGUuc3RhdF9zeXNfZG93bmxvYWRfZG9uZScsICdSLmRyYXdhYmxlLmtvdG9faWNfc3RhdCcpLnJlcGxhY2UoJ2FuZHJvaWQuUi5kcmF3YWJsZS5zdGF0X3N5c19kb3dubG9hZCcsICdSLmRyYXdhYmxlLmtvdG9faWNfc3RhdCcpLnJlcGxhY2UoJ2FuZHJvaWQuUi5kcmF3YWJsZS5zdGF0X25vdGlmeV9lcnJvcicsICdSLmRyYXdhYmxlLmtvdG9faWNfc3RhdCcpLnJlcGxhY2UoJ1IuZHJhd2FibGUuaWNfc3RhdF9wYXVzZWQnLCAnUi5kcmF3YWJsZS5rb3RvX2ljX3N0YXQnKQphc3NlcnQgJ2FuZHJvaWQuUi5kcmF3YWJsZS5zdGF0Xycgbm90IGluIGsgYW5kICdrb3RvX2ljX3N0YXQnIGluIGsKd3IoZiwgaykKcHJpbnQoJ3JlcGxhY2VkJywgbiwgJ2Jib3gnLCB4MCwgeDEsIHkwLCB5MSkK' | base64 -d > /tmp/stat_icon.py
+python3 /tmp/stat_icon.py
+
+
+### Replace remaining Totoro images with the bear
+python3 -m pip install --break-system-packages pillow || python3 -m pip install pillow
+cat > /tmp/totoro.py <<'PY'
+from PIL import Image
+R = 'app/src/main/res/'
+src = Image.open(R + 'mipmap-xxxhdpi/ic_launcher.webp').convert('RGBA')
+o = src.copy()
+px = src.load()
+po = o.load()
+for y in range(src.size[1]):
+    for x in range(src.size[0]):
+        r, g, b, a = px[x, y]
+        f = min(1.0, max(0.0, r / 217.0))
+        po[x, y] = (int(f * 242), int(89 + f * 153), int(201 + f * 41), a)
+for d, s in (('mdpi', 48), ('hdpi', 72), ('xhdpi', 96), ('xxhdpi', 144), ('xxxhdpi', 192)):
+    o.resize((s, s), Image.LANCZOS).save(R + 'drawable-' + d + '/ic_shortcut_default.png')
+print('shortcut icons replaced')
+PY
+python3 /tmp/totoro.py
+cp app/src/main/res/drawable/koto_ic_mono.xml app/src/main/res/drawable/ic_launcher_monochrome.xml
+
+
+### Keep the Discover feed manga-only
+cat > /tmp/disc.py <<'PY'
+p = 'app/src/main/kotlin/org/skepsun/kototoro/explore/ui/DiscoveryFeedViewModel.kt'
+s = open(p, encoding='utf-8').read()
+a = "infos.map { it.mangaSource }.distinctBy { it.name }"
+b = ".map { it.mangaSource }\n                .distinctBy { it.name },"
+assert a in s and b in s
+flt = ".filter { it.mangaSource.getContentType() !in KOTO_HIDDEN_TYPES }"
+s = s.replace(a, "infos" + flt + ".map { it.mangaSource }.distinctBy { it.name }")
+s = s.replace("contentSourcesRepository.observeEnabledSources().value\n                .map { it.mangaSource }",
+              "contentSourcesRepository.observeEnabledSources().value\n                " + flt + "\n                .map { it.mangaSource }")
+assert s.count('KOTO_HIDDEN_TYPES') == 2
+s = s.rstrip('\n') + "\n\nprivate val KOTO_HIDDEN_TYPES = setOf(\n    org.skepsun.kototoro.parsers.model.ContentType.NOVEL,\n    org.skepsun.kototoro.parsers.model.ContentType.HENTAI_NOVEL,\n    org.skepsun.kototoro.parsers.model.ContentType.VIDEO,\n    org.skepsun.kototoro.parsers.model.ContentType.HENTAI_VIDEO,\n)\n"
+s = s.replace("\nimport org.skepsun.kototoro.explore.data.ContentSourcesRepository", "\nimport org.skepsun.kototoro.core.model.getContentType\nimport org.skepsun.kototoro.explore.data.ContentSourcesRepository", 1)
+assert 'import org.skepsun.kototoro.core.model.getContentType' in s
+open(p, 'w', encoding='utf-8').write(s)
+print('discover feed picker: video/novel sources hidden')
+PY
+python3 /tmp/disc.py
+
+
+### prepare
+chmod +x gradlew
+
+### Remove video and novels at source level
+python3 lite/manga_only.py
+
+### Build
+./gradlew :app:assembleBenchmark --no-daemon --stacktrace > /tmp/build.log 2>&1
+
+### Publish
+APK=$(ls app/build/outputs/apk/benchmark/*arm64-v8a*.apk | head -1)
+VER=$(grep -oP "versionName = '\K[^']+" app/build.gradle | head -1)
+cp "$APK" "/tmp/kotolite-$VER.apk"
+{
+  printf '%s\n' "kotolite $VER (based on Kototoro $VER, manga-only build)" ""
+  printf '%s\n' "What changed in this build:"
+  printf '%s\n' "- Video and novels are gone at source level, not just hidden: the video player, the novel reader and their settings screens are deleted, and the video player and OCR dependencies with them."
+  printf '%s\n' "- Leftover translation and OCR code removed, along with the ML Kit OCR model files that no longer had a use."
+  printf '%s\n' "- Interface languages limited to Arabic and English, which removes most of the resources table."
+  printf '%s\n' "- The manga reader, downloads, the Discover feed, tracker notifications and the source runtimes (Tachiyomi/Mihon, Cloudstream, TVBox, Legado) are unchanged."
+  printf '%s\n' "- Bear icons kept (launcher, download notification, shortcuts)."
+  printf '%s\n' "- Same app name, package and signing key as before, so it installs over the existing KoTo Lite."
+} > /tmp/notes.txt
+gh release create -R "$GITHUB_REPOSITORY" "kotolite-$VER-manga-r$GITHUB_RUN_NUMBER" "/tmp/kotolite-$VER.apk" --title "kotolite $VER" --notes-file /tmp/notes.txt
+
+### Publish log
+grep -E "^e: |error:|FAILED|What went wrong|Caused by|Execution failed|BUILD " /tmp/build.log | head -150 | cut -c1-400 > /tmp/err.txt || true
+[ -s /tmp/err.txt ] || echo "no errors found" > /tmp/err.txt
+tail -60 /tmp/build.log | cut -c1-300 >> /tmp/err.txt
+gzip -k /tmp/build.log
+gh release create -R "$GITHUB_REPOSITORY" "logmg-r$GITHUB_RUN_NUMBER" /tmp/build.log.gz --prerelease --title "build log $GITHUB_RUN_NUMBER" --notes-file /tmp/err.txt
