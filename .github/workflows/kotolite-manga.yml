@@ -1,0 +1,26 @@
+name: KoTo Lite Manga-only
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: Kototoro-app/Kototoro
+          ref: v2.5.5
+          submodules: recursive
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ github.repository }}
+          ref: devel
+          path: lite
+      - name: Patch, build and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash lite/manga_build.sh
