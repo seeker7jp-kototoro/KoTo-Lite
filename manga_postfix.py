@@ -1,4 +1,4 @@
-import os, re, sys
+import glob, os, re
 
 def rd(p): return open(p, encoding='utf-8').read()
 def wr(p, s): open(p, 'w', encoding='utf-8').write(s)
@@ -32,7 +32,6 @@ def drop_let_block(path, marker):
     i = s.find(marker)
     if i < 0:
         print('note: marker not found in', path); return
-    # start of the line
     ls = s.rfind('\n', 0, i) + 1
     j = s.find('{', i)
     depth = 0
@@ -66,6 +65,35 @@ else:
 p = K + 'reader/ui/ReaderActivity.kt'
 drop_lines_with(p, 'pendingRemoteTranslationConsent by mutableStateOf')
 drop_let_block(p, 'pendingRemoteTranslationConsent?.let')
+
+# 2. put the app identity back: the fork renames the app so it can sit next to the
+#    official build, which would make this APK a second app instead of an update
+def sub(path, pairs, must=True):
+    if not os.path.exists(path):
+        print('note: missing', path); return
+    s = rd(path)
+    o = s
+    for a, b in pairs:
+        if a in s:
+            s = s.replace(a, b)
+    if s != o:
+        wr(path, s); print('identity restored in', path)
+    elif must:
+        print('note: nothing to restore in', path)
+
+sub('app/build.gradle', [
+    ("applicationId 'org.skepsun.kotoro'", "applicationId 'org.skepsun.kototoro'"),
+])
+sub('app/src/main/res/values/constants.xml', [
+    ('org.skepsun.kotoro.history', 'org.skepsun.kototoro.lite.history'),
+    ('org.skepsun.kotoro.favourites', 'org.skepsun.kototoro.lite.favourites'),
+    ('org.kotoro.sync', 'org.kototoro.sync'),
+])
+for f in sorted(glob.glob('app/src/main/res/values*/strings.xml')):
+    s = rd(f)
+    t = re.sub(r'(<string name="app_name"[^>]*>)[^<]*(</string>)', r'\1KoTo Lite\2', s)
+    if t != s:
+        wr(f, t); print('app_name set in', f)
 
 # report leftovers
 for dp, dn, fn in os.walk('app/src/main'):
