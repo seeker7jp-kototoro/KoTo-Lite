@@ -1,0 +1,31 @@
+name: KoTo Lite verify
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Run id that produced the kotolite-apk artifact'
+        required: true
+        type: string
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ github.repository }}
+          ref: devel
+      - uses: actions/download-artifact@v4
+        with:
+          name: kotolite-apk
+          path: apk
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+      - name: Inspect the APK
+        run: |
+          set -euo pipefail
+          ls -l apk
+          python3 verify_apk.py apk/*.apk | tee -a "$GITHUB_STEP_SUMMARY"
