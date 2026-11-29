@@ -2,6 +2,11 @@ name: KoTo Lite Manga-only
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish the APK as a release (leave off to build and inspect only)'
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -29,4 +34,10 @@ jobs:
       - name: Patch, build and release
         env:
           GH_TOKEN: ${{ github.token }}
+          PUBLISH: ${{ inputs.publish }}
         run: bash lite/manga_build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kotolite-apk
+          path: /tmp/kotolite-*.apk
+          if-no-files-found: error
