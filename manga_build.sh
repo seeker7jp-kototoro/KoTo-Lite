@@ -73,6 +73,11 @@ for f in $(git status --porcelain | grep -E "^UD" | awk '{print $2}'); do git rm
 for f in $(git status --porcelain | grep -E "^(UU|AA|DU)" | awk '{print $2}'); do git checkout --theirs -- "$f" 2>/dev/null || true; git add "$f"; done
 git commit -q -m "manga-only merge"
 
+### Drop leftovers of the translation subsystem the fork deleted
+rm -rf app/src/main/kotlin/org/skepsun/kototoro/reader/translate
+git add -A
+git commit -q -m "drop leftover translation package"
+
 ### Keep only Arabic and English resources
 cat > /tmp/loc.py <<'PYEOF'
 import re
@@ -92,7 +97,7 @@ if ! ./gradlew :app:assembleBenchmark --no-daemon --stacktrace > /tmp/build.log 
     echo "### gradle build failed"
     echo '```'
     grep -A6 -m3 "What went wrong" /tmp/build.log | cut -c1-400 || true
-    grep -E "^e: |error:" /tmp/build.log | head -40 | cut -c1-400 || true
+    grep -E "^e: |error:" /tmp/build.log | head -120 | sed "s|file:///home/runner/work/KoTo-Lite/KoTo-Lite/||" | cut -c1-300 || true
     echo '```'
   } > /tmp/errs.txt
   cat /tmp/errs.txt
