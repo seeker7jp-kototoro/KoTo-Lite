@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
-# KoTo Lite manga-only build. Runs inside the upstream Kototoro v2.5.5 checkout; lite/ is the KoTo Lite repo.
+git config user.email build@local
+git config user.name build
 
 ### Patch (same patch as lite2nt)
 grep -oP "echo '\K[A-Za-z0-9+/=]+(?=')" lite/.github/workflows/lite2nt.yml | tr -d '\n' | base64 -d | gunzip > /tmp/patch.py
@@ -58,41 +59,32 @@ python3 /tmp/disc.py
 ### prepare
 chmod +x gradlew
 
-### Remove video and novels at source level
-python3 lite/manga_only.py
+### Commit the KoTo Lite patches so the merge below starts from a clean tree
+git add -A
+git commit -q -m "kotolite patch and icons"
 
-### Drop Gradle project references to modules the patch removed from settings.gradle
-cat > /tmp/fixproj.py <<'PY'
-import re, glob
-inc = set(re.findall(r"'(:[^']+)'", open('settings.gradle', encoding='utf-8').read()))
-dropped = []
-for f in glob.glob('**/build.gradle', recursive=True) + glob.glob('**/build.gradle.kts', recursive=True):
-    if '/build/' in f:
-        continue
-    lines = open(f, encoding='utf-8').read().split('\n')
-    out, changed = [], False
-    for ln in lines:
-        ms = re.findall(r"project\(\s*['\"](:[^'\"]+)['\"]\s*\)", ln)
-        if ms and any(p not in inc for p in ms) and re.match(r"^\s*[A-Za-z_]+[\s(]+project\(", ln):
-            dropped.append(f + ': ' + ln.strip())
-            changed = True
-            continue
-        out.append(ln)
-    if changed:
-        open(f, 'w', encoding='utf-8').write('\n'.join(out))
-print('dropped project refs:', dropped)
-leftover = []
-for f in glob.glob('**/build.gradle', recursive=True) + glob.glob('**/build.gradle.kts', recursive=True):
-    if '/build/' in f:
-        continue
-    for i, ln in enumerate(open(f, encoding='utf-8').read().split('\n'), 1):
-        for m in re.finditer(r"project\(\s*['\"](:[^'\"]+)['\"]\s*\)", ln):
-            if m.group(1) not in inc:
-                leftover.append(f + ':' + str(i) + ' ' + ln.strip())
-if leftover:
-    print('WARNING leftover project refs:', leftover)
-PY
-python3 /tmp/fixproj.py
+### Merge the manga-only fork: removes the video player, the novel reader and the leftover
+### translation/upscaling code, at source level, keeping everything else on 2.5.5
+git fetch --depth=20 https://github.com/Asd12-h/Kotoro-manga-only manga-only:refs/remotes/fork/manga-only
+if ! git merge fork/manga-only -X ours --no-commit --no-ff; then
+  echo "merge had conflicts, resolving: fork deletions win, everything else stays ours"
+fi
+for f in $(git status --porcelain | grep -E "^UD" | awk '{print $2}'); do git rm -q -f "$f"; done
+for f in $(git status --porcelain | grep -E "^(UU|AA|DU)" | awk '{print $2}'); do git checkout --ours -- "$f" 2>/dev/null || true; git add "$f"; done
+git commit -q -m "manga-only merge"
+
+### Keep only Arabic and English resources
+cat > /tmp/loc.py <<'PYEOF'
+import re
+p = 'app/build.gradle'
+s = open(p, encoding='utf-8').read()
+m = re.search(r"localeFilters \+= \[[^\]]*\]", s)
+assert m, 'localeFilters line not found'
+s = s[:m.start()] + "localeFilters += ['en', 'ar']" + s[m.end():]
+open(p, 'w', encoding='utf-8').write(s)
+print('locales set to en + ar')
+PYEOF
+python3 /tmp/loc.py
 
 ### Build
 if ! ./gradlew :app:assembleBenchmark --no-daemon --stacktrace > /tmp/build.log 2>&1; then
@@ -112,11 +104,12 @@ fi
 APK=$(ls app/build/outputs/apk/benchmark/*arm64-v8a*.apk | head -1)
 VER=$(grep -oP "versionName = '\K[^']+" app/build.gradle | head -1)
 cp "$APK" "/tmp/kotolite-$VER.apk"
+ls -l "/tmp/kotolite-$VER.apk" >> "${GITHUB_STEP_SUMMARY:-/dev/null}" || true
 {
   printf '%s\n' "kotolite $VER (based on Kototoro $VER, manga-only build)" ""
   printf '%s\n' "What changed in this build:"
-  printf '%s\n' "- Video and novels are gone at source level, not just hidden: the video player, the novel reader and their settings screens are deleted, and the video player and OCR dependencies with them."
-  printf '%s\n' "- Leftover translation and OCR code removed, along with the ML Kit OCR model files that no longer had a use."
+  printf '%s\n' "- Video and novels are gone at source level: the video player, the novel reader and their settings screens are deleted, along with the video player and OCR dependencies."
+  printf '%s\n' "- Leftover translation, upscaling and torrent code removed, and the ML Kit OCR model files that no longer had a use."
   printf '%s\n' "- Interface languages limited to Arabic and English, which removes most of the resources table."
   printf '%s\n' "- The manga reader, downloads, the Discover feed, tracker notifications and the source runtimes (Tachiyomi/Mihon, Cloudstream, TVBox, Legado) are unchanged."
   printf '%s\n' "- Bear icons kept (launcher, download notification, shortcuts)."
