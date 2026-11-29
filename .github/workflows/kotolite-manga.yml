@@ -29,8 +29,3 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash lite/manga_build.sh
-      - name: Publish build log
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash lite/publish_log.sh
