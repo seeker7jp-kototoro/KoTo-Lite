@@ -1,0 +1,66 @@
+name: KoTo Lite publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Run id that produced the verified kotolite-apk artifact'
+        required: true
+        type: string
+      tag:
+        description: 'Release tag'
+        required: true
+        type: string
+      title:
+        description: 'Release title'
+        required: true
+        type: string
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: kotolite-apk
+          path: apk
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+      - name: Check the bytes are the verified build
+        run: |
+          set -euo pipefail
+          ls -l apk
+          sha256sum apk/*.apk | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$(stat -c%s apk/kotolite-2.5.5.apk)" = "29050375"
+          test "$(sha256sum apk/kotolite-2.5.5.apk | cut -d' ' -f1)" = "4dcf681619da7ae58c4776901724b9e7d4d06383c9f2e6c75be9b647f4d142bc"
+          echo "these bytes match the verified artifact" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          TITLE: ${{ inputs.title }}
+        run: |
+          set -euo pipefail
+          cat > /tmp/notes.md <<'NOTES'
+          kotolite 2.5.5, manga-only build
+
+          What changed in this build:
+          - Video and novels are gone at source level: the video player, the novel reader and their settings screens are deleted, along with the video player and OCR dependencies.
+          - The leftover translation, upscaling and torrent code is removed, and the ML Kit OCR model files that no longer had a use.
+          - The Notes screen is kept, since it belongs to the manga library; only its novel and video rendering was cut. A saved video or novel note now says the content is not supported instead of jumping somewhere else.
+          - Interface languages limited to Arabic and English, which removes most of the resources table.
+          - The manga reader, downloads, the Discover feed, tracker notifications and the source runtimes (Tachiyomi/Mihon, Cloudstream, TVBox, Legado) are unchanged.
+          - Bear icons kept (launcher, download notification, shortcuts).
+          - Same app name, package and signing key as before, so it installs over the existing KoTo Lite.
+
+          Size 29,050,375 bytes (27.7 MB), down from 51.9 MB.
+          sha256 4dcf681619da7ae58c4776901724b9e7d4d06383c9f2e6c75be9b647f4d142bc
+
+          This build has not been run on a device or emulator yet. It was checked by inspecting the APK itself: package, version, signing certificate, resource languages and the classes left inside.
+          NOTES
+          gh release create "$TAG" apk/kotolite-2.5.5.apk --title "$TITLE" --notes-file /tmp/notes.md --repo "$GITHUB_REPOSITORY"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName,name,url,assets | tee -a "$GITHUB_STEP_SUMMARY"
