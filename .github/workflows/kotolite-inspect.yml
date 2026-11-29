@@ -1,0 +1,66 @@
+name: KoTo Lite inspect
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Run id that produced the kotolite-apk artifact'
+        required: true
+        type: string
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: devel
+      - uses: actions/download-artifact@v4
+        with:
+          name: kotolite-apk
+          path: apk
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+      - name: Check the artifact bytes
+        run: |
+          set -euo pipefail
+          ls -l apk
+          sha256sum apk/*.apk | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Install pillow
+        run: python3 -m pip install --quiet --break-system-packages pillow
+      - name: Inspect icons, OCR assets and native libraries
+        run: python3 inspect_apk.py apk/*.apk | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Publish the icon sheet on the verify-icons branch
+        run: |
+          set -euo pipefail
+          cp icon-sheet.png /tmp/icon-sheet.png
+          git config user.email build@local
+          git config user.name build
+          git checkout -q --orphan verify-icons
+          git rm -rq --cached . || true
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp /tmp/icon-sheet.png icon-sheet.png
+          git add icon-sheet.png
+          git commit -qm "icon sheet for run ${{ inputs.run_id }}"
+          git push -f origin verify-icons
+
+  sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: Kototoro-app/Kototoro
+          ref: v2.5.5
+          path: up
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ github.repository }}
+          ref: devel
+          path: lite
+      - name: Notes sources after the build's edits
+        run: bash lite/inspect_notes.sh up | tee -a "$GITHUB_STEP_SUMMARY"
