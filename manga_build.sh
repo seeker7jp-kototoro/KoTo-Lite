@@ -96,10 +96,15 @@ python3 /tmp/fixproj.py
 
 ### Build
 if ! ./gradlew :app:assembleBenchmark --no-daemon --stacktrace > /tmp/build.log 2>&1; then
-  echo "gradle build failed, kotlin/javac errors:"
-  grep -E "^e: |error:" /tmp/build.log | head -60 | cut -c1-500
-  echo "---- last lines of build log ----"
-  tail -30 /tmp/build.log | cut -c1-300
+  {
+    echo "### gradle build failed"
+    echo '```'
+    grep -A6 -m3 "What went wrong" /tmp/build.log | cut -c1-400 || true
+    grep -E "^e: |error:" /tmp/build.log | head -40 | cut -c1-400 || true
+    echo '```'
+  } > /tmp/errs.txt
+  cat /tmp/errs.txt
+  [ -n "${GITHUB_STEP_SUMMARY:-}" ] && cat /tmp/errs.txt >> "$GITHUB_STEP_SUMMARY"
   exit 1
 fi
 
