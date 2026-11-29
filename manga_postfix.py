@@ -1,4 +1,4 @@
-import glob, os, re
+import glob, os, re, subprocess
 
 def rd(p): return open(p, encoding='utf-8').read()
 def wr(p, s): open(p, 'w', encoding='utf-8').write(s)
@@ -94,6 +94,182 @@ for f in sorted(glob.glob('app/src/main/res/values*/strings.xml')):
     t = re.sub(r'(<string name="app_name"[^>]*>)[^<]*(</string>)', r'\1KoTo Lite\2', s)
     if t != s:
         wr(f, t); print('app_name set in', f)
+
+# 3. bring back the Notes screen: the fork dropped it with the novel subsystem, but it is
+#    part of the manga library (book notes over manga bookmarks and cropped pages)
+NOTES_UI = K + 'notes/ui'
+if not os.path.isdir(NOTES_UI):
+    base_rev = subprocess.run(['git', 'rev-parse', 'HEAD^1'], capture_output=True, text=True).stdout.strip()
+    r = subprocess.run(['git', 'checkout', base_rev, '--', NOTES_UI], capture_output=True, text=True)
+    print('restored notes/ui from', base_rev[:8], 'rc=', r.returncode, r.stderr.strip()[:200])
+
+# 3a. cut the novel and video rendering the restored notes UI still referenced
+p = NOTES_UI + '/BookNotesDetailScreen.kt'
+if os.path.exists(p):
+    s = rd(p)
+    for imp in (
+        'import org.skepsun.kototoro.bookmarks.domain.extractNovelBookmarkPreview\n',
+        'import org.skepsun.kototoro.reader.novel.annotation.NovelMarkingColor\n',
+        'import org.skepsun.kototoro.reader.novel.compose.NovelExcerptData\n',
+        'import org.skepsun.kototoro.reader.novel.compose.NovelExcerptSheet\n',
+    ):
+        s = s.replace(imp, '')
+    s = s.replace('NovelExcerptData', 'NoteExcerptData').replace('NovelExcerptSheet', 'NoteExcerptSheet')
+    s = s.replace('NovelMarkingColor.fromId(', 'noteMarkingColor(')
+    s = s.replace('extractNovelBookmarkPreview(item.imageUrl)', '""')
+    s = s.replace('org.skepsun.kototoro.video.ui.compose.formatPlaybackTime(', 'formatNoteTimestamp(')
+    wr(p, s)
+    print('notes detail screen: novel/video rendering cut')
+
+p = NOTES_UI + '/BookNotesExportHelper.kt'
+if os.path.exists(p):
+    s = rd(p)
+    s = s.replace('import org.skepsun.kototoro.bookmarks.domain.extractNovelBookmarkPreview\n', '')
+    s = s.replace('extractNovelBookmarkPreview(note.imageUrl)', '""')
+    s = s.replace('org.skepsun.kototoro.video.ui.compose.formatPlaybackTime(', 'formatNoteTimestamp(')
+    wr(p, s)
+    print('notes export helper: novel/video rendering cut')
+
+# 3b. the two small pieces the notes UI used to borrow from the novel and video readers
+wr(NOTES_UI + '/NoteExcerptCompat.kt', '''package org.skepsun.kototoro.notes.ui
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+
+/** What the note excerpt sheet shows: the quoted text or the cropped page, plus the note. */
+internal data class NoteExcerptData(
+    val selectedText: String,
+    val bookTitle: String,
+    val chapterTitle: String,
+    val author: String,
+    val note: String?,
+    val imageUri: String? = null,
+)
+
+internal class NoteMarkingPalette(val lineColor: Color)
+
+private val NOTE_MARKING_COLORS = listOf(
+    Color(0xFFF9A825),
+    Color(0xFF7CB342),
+    Color(0xFF039BE5),
+    Color(0xFFD81B60),
+    Color(0xFF8E24AA),
+    Color(0xFF6D4C41),
+)
+
+internal fun noteMarkingColor(id: Int?): NoteMarkingPalette {
+    val size = NOTE_MARKING_COLORS.size
+    return NoteMarkingPalette(NOTE_MARKING_COLORS[Math.floorMod(id ?: 0, size)])
+}
+
+internal fun formatNoteTimestamp(positionMs: Long): String {
+    val totalSeconds = positionMs / 1000L
+    return "%d:%02d".format(totalSeconds / 60L, totalSeconds % 60L)
+}
+
+@Composable
+internal fun NoteExcerptSheet(data: NoteExcerptData, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(androidx.compose.ui.res.stringResource(android.R.string.ok))
+            }
+        },
+        title = {
+            Text(
+                text = data.bookTitle.ifBlank { data.chapterTitle },
+                style = MaterialTheme.typography.titleMedium,
+            )
+        },
+        text = {
+            Column {
+                if (data.chapterTitle.isNotBlank()) {
+                    Text(text = data.chapterTitle, style = MaterialTheme.typography.labelMedium)
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+                if (data.selectedText.isNotBlank()) {
+                    Text(text = data.selectedText, style = MaterialTheme.typography.bodyMedium)
+                }
+                val note = data.note
+                if (!note.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(text = note, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+    )
+}
+''')
+print('notes excerpt compat written')
+
+# 3c. mount the notes screen back into the bookmarks tab, where 2.5.5 has it
+p = K + 'main/ui/compose/MainShellScene.kt'
+s = rd(p)
+anchor = """    }
+}
+
+@Composable
+internal fun UpdatedTopLevelRouteContent("""
+insert = """    }
+
+    val notesViewModel = spaceBoundHiltViewModel<org.skepsun.kototoro.notes.ui.NotesViewModel>("notes")
+    org.skepsun.kototoro.notes.ui.AppNotesRoute(
+        contentPadding = contentPadding,
+        appRouter = appRouter,
+        viewModel = notesViewModel,
+    )
+}
+
+@Composable
+internal fun UpdatedTopLevelRouteContent("""
+if anchor in s and 'AppNotesRoute' not in s:
+    wr(p, s.replace(anchor, insert, 1))
+    print('notes route mounted in the bookmarks tab')
+elif 'AppNotesRoute' in s:
+    print('note: notes route already mounted')
+else:
+    print('WARN: MainShellScene anchor missing')
+
+# 4. keep the panel-local reading-source language preset working on the details page
+p = K + 'details/ui/DetailsViewModel.kt'
+s = rd(p)
+old = """    private val activeSourcePreset = settings.observeAsFlow(
+        AppSettings.KEY_ACTIVE_SOURCE_PRESET_ID,
+    ) {
+        activeSourcePresetId
+    }.mapLatest { presetId ->"""
+new = """    /**
+     * The preset that narrows the reading-source panel: a preset pinned in this panel
+     * ([ReadingSearchScopeFilterUiState.languagePresetId]) wins, otherwise the global
+     * browsing preset applies. Only read, never written.
+     */
+    private val effectiveReadingSearchPresetId: Flow<Long> = combine(
+        settings.observeAsFlow(AppSettings.KEY_ACTIVE_SOURCE_PRESET_ID) {
+            activeSourcePresetId
+        },
+        readingSearchScopeFilters.map { it.languagePresetId },
+    ) { globalPresetId, localPresetId ->
+        localPresetId ?: globalPresetId
+    }.distinctUntilChanged()
+
+    private val activeSourcePreset = effectiveReadingSearchPresetId.mapLatest { presetId ->"""
+if old in s:
+    wr(p, s.replace(old, new, 1))
+    print('reading-source language preset restored on the details page')
+elif 'effectiveReadingSearchPresetId' in s:
+    print('note: reading-source preset already restored')
+else:
+    print('WARN: DetailsViewModel anchor missing')
 
 # report leftovers
 for dp, dn, fn in os.walk('app/src/main'):
