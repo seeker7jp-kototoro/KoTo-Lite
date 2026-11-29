@@ -62,7 +62,11 @@ chmod +x gradlew
 python3 lite/manga_only.py
 
 ### Build
-./gradlew :app:assembleBenchmark --no-daemon --stacktrace > /tmp/build.log 2>&1
+if ! ./gradlew :app:assembleBenchmark --no-daemon --stacktrace > /tmp/build.log 2>&1; then
+  echo "gradle build failed, last lines of the build log:"
+  tail -120 /tmp/build.log | cut -c1-400
+  exit 1
+fi
 
 ### Publish
 APK=$(ls app/build/outputs/apk/benchmark/*arm64-v8a*.apk | head -1)
@@ -79,10 +83,3 @@ cp "$APK" "/tmp/kotolite-$VER.apk"
   printf '%s\n' "- Same app name, package and signing key as before, so it installs over the existing KoTo Lite."
 } > /tmp/notes.txt
 gh release create -R "$GITHUB_REPOSITORY" "kotolite-$VER-manga-r$GITHUB_RUN_NUMBER" "/tmp/kotolite-$VER.apk" --title "kotolite $VER" --notes-file /tmp/notes.txt
-
-### Publish log
-grep -E "^e: |error:|FAILED|What went wrong|Caused by|Execution failed|BUILD " /tmp/build.log | head -150 | cut -c1-400 > /tmp/err.txt || true
-[ -s /tmp/err.txt ] || echo "no errors found" > /tmp/err.txt
-tail -60 /tmp/build.log | cut -c1-300 >> /tmp/err.txt
-gzip -k /tmp/build.log
-gh release create -R "$GITHUB_REPOSITORY" "logmg-r$GITHUB_RUN_NUMBER" /tmp/build.log.gz --prerelease --title "build log $GITHUB_RUN_NUMBER" --notes-file /tmp/err.txt
