@@ -66,23 +66,18 @@ git commit -q -m "kotolite patch and icons"
 ### Merge the manga-only fork: removes the video player, the novel reader and the leftover
 ### translation/upscaling code, at source level, keeping everything else on 2.5.5
 git fetch --depth=20 https://github.com/Asd12-h/Kotoro-manga-only manga-only:refs/remotes/fork/manga-only
-if ! git merge fork/manga-only -X ours --no-commit --no-ff; then
-  echo "merge had conflicts, resolving in favour of the KoTo Lite 2.5.5 side"
+if ! git merge fork/manga-only -X theirs --no-commit --no-ff; then
+  echo "merge had conflicts, resolving: fork side wins (it is the one that drops video/novel/translation)"
 fi
 for f in $(git status --porcelain | grep -E "^UD" | awk '{print $2}'); do git rm -q -f "$f"; done
-for f in $(git status --porcelain | grep -E "^(UU|AA|DU)" | awk '{print $2}'); do git checkout --ours -- "$f" 2>/dev/null || true; git add "$f"; done
+for f in $(git status --porcelain | grep -E "^(UU|AA|DU)" | awk '{print $2}'); do git checkout --theirs -- "$f" 2>/dev/null || true; git add "$f"; done
 git commit -q -m "manga-only merge"
 
-### The fork also deleted the translation, upscaling and torrent code. Keep those: the KoTo Lite
-### patch above already stubs them out, and 2.5.5 still references them. Restore them so the
-### build stays about video and novels only.
-REST=$(git diff --name-status v2.5.5 HEAD | awk '$1=="D"{print $2}' | grep -Ei "translat|upscal|ncnn|cugan|esrgan|anime4k|torrent")
-if [ -n "$REST" ]; then
-  echo "$REST" | wc -l
-  git checkout v2.5.5 -- $REST
-  git add -A
-  git commit -q -m "keep translation, upscaling and torrent code"
-fi
+### Finish removing the translation subsystem: drop the package the fork deleted and the
+### references 2.5.5 still has in three files
+python3 lite/manga_postfix.py
+git add -A
+git commit -q -m "remove leftover translation code"
 
 ### Keep only Arabic and English resources
 cat > /tmp/loc.py <<'PYEOF'
