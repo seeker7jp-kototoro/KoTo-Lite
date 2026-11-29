@@ -20,7 +20,17 @@ jobs:
           repository: ${{ github.repository }}
           ref: devel
           path: lite
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
       - name: Patch, build and release
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash lite/manga_build.sh
+      - name: Publish build log
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash lite/publish_log.sh
