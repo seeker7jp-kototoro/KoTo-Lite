@@ -133,18 +133,48 @@ if os.path.exists(p):
 p = NOTES_UI + '/AppNotesRoute.kt'
 if os.path.exists(p):
     s = rd(p)
-    old = '''                        is BookNoteItem.VideoNote -> {
+    old_video = '''                        is BookNoteItem.VideoNote -> {
                             appRouter.openVideo(manga = content, chapterId = item.chapterId, positionMs = item.positionMs)
                         }'''
-    new = '''                        is BookNoteItem.VideoNote -> {
-                            val state = ReaderState(chapterId = item.chapterId, page = 0, scroll = 0)
-                            appRouter.openReader(manga = content, state = state)
+    new_video = '''                        is BookNoteItem.VideoNote -> {
+                            Toast.makeText(context, R.string.operation_not_supported, Toast.LENGTH_SHORT).show()
                         }'''
-    if old in s:
-        wr(p, s.replace(old, new, 1))
-        print('notes route: video jump replaced with a reader jump')
-    elif 'openVideo' in s:
-        print('WARN: video jump not matched in AppNotesRoute')
+    old_novel = '''                        is BookNoteItem.NovelHighlight -> {
+                            val state = ReaderState(chapterId = item.chapterId, page = 0, scroll = 0)
+                            appRouter.openReader(
+                                manga = content,
+                                state = state,
+                                markingId = item.id,
+                                startOffset = item.startOffset,
+                                endOffset = item.endOffset,
+                                selectedText = item.text,
+                            )
+                        }'''
+    new_novel = '''                        is BookNoteItem.NovelHighlight -> {
+                            Toast.makeText(context, R.string.operation_not_supported, Toast.LENGTH_SHORT).show()
+                        }'''
+    for old, new, label in ((old_video, new_video, 'video'), (old_novel, new_novel, 'novel')):
+        if old in s:
+            s = s.replace(old, new, 1)
+            print('notes route: %s note jump now says the content is not supported' % label)
+        else:
+            print('WARN: %s note branch not matched in AppNotesRoute' % label)
+    s = s.replace(
+        'import androidx.compose.ui.Modifier\n',
+        'import android.widget.Toast\nimport androidx.compose.ui.Modifier\nimport androidx.compose.ui.platform.LocalContext\n',
+        1,
+    )
+    s = s.replace(
+        'import org.skepsun.kototoro.core.nav.AppRouter\n',
+        'import org.skepsun.kototoro.R\nimport org.skepsun.kototoro.core.nav.AppRouter\n',
+        1,
+    )
+    s = s.replace(
+        '    val uiState by viewModel.uiState.collectAsStateWithLifecycle()\n',
+        '    val uiState by viewModel.uiState.collectAsStateWithLifecycle()\n    val context = LocalContext.current\n',
+        1,
+    )
+    wr(p, s)
 
 # 3b. the two small pieces the notes UI used to borrow from the novel and video readers
 wr(NOTES_UI + '/NoteExcerptCompat.kt', '''package org.skepsun.kototoro.notes.ui
