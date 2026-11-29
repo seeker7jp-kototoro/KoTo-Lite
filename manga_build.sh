@@ -61,6 +61,39 @@ chmod +x gradlew
 ### Remove video and novels at source level
 python3 lite/manga_only.py
 
+### Drop Gradle project references to modules the patch removed from settings.gradle
+cat > /tmp/fixproj.py <<'PY'
+import re, glob
+inc = set(re.findall(r"'(:[^']+)'", open('settings.gradle', encoding='utf-8').read()))
+dropped = []
+for f in glob.glob('**/build.gradle', recursive=True) + glob.glob('**/build.gradle.kts', recursive=True):
+    if '/build/' in f:
+        continue
+    lines = open(f, encoding='utf-8').read().split('\n')
+    out, changed = [], False
+    for ln in lines:
+        ms = re.findall(r"project\(\s*['\"](:[^'\"]+)['\"]\s*\)", ln)
+        if ms and any(p not in inc for p in ms) and re.match(r"^\s*[A-Za-z_]+[\s(]+project\(", ln):
+            dropped.append(f + ': ' + ln.strip())
+            changed = True
+            continue
+        out.append(ln)
+    if changed:
+        open(f, 'w', encoding='utf-8').write('\n'.join(out))
+print('dropped project refs:', dropped)
+leftover = []
+for f in glob.glob('**/build.gradle', recursive=True) + glob.glob('**/build.gradle.kts', recursive=True):
+    if '/build/' in f:
+        continue
+    for i, ln in enumerate(open(f, encoding='utf-8').read().split('\n'), 1):
+        for m in re.finditer(r"project\(\s*['\"](:[^'\"]+)['\"]\s*\)", ln):
+            if m.group(1) not in inc:
+                leftover.append(f + ':' + str(i) + ' ' + ln.strip())
+if leftover:
+    print('WARNING leftover project refs:', leftover)
+PY
+python3 /tmp/fixproj.py
+
 ### Build
 if ! ./gradlew :app:assembleBenchmark --no-daemon --stacktrace > /tmp/build.log 2>&1; then
   echo "gradle build failed, last lines of the build log:"
