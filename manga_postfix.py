@@ -130,6 +130,22 @@ if os.path.exists(p):
     wr(p, s)
     print('notes export helper: novel/video rendering cut')
 
+p = NOTES_UI + '/AppNotesRoute.kt'
+if os.path.exists(p):
+    s = rd(p)
+    old = '''                        is BookNoteItem.VideoNote -> {
+                            appRouter.openVideo(manga = content, chapterId = item.chapterId, positionMs = item.positionMs)
+                        }'''
+    new = '''                        is BookNoteItem.VideoNote -> {
+                            val state = ReaderState(chapterId = item.chapterId, page = 0, scroll = 0)
+                            appRouter.openReader(manga = content, state = state)
+                        }'''
+    if old in s:
+        wr(p, s.replace(old, new, 1))
+        print('notes route: video jump replaced with a reader jump')
+    elif 'openVideo' in s:
+        print('WARN: video jump not matched in AppNotesRoute')
+
 # 3b. the two small pieces the notes UI used to borrow from the novel and video readers
 wr(NOTES_UI + '/NoteExcerptCompat.kt', '''package org.skepsun.kototoro.notes.ui
 
