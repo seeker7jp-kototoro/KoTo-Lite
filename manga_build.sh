@@ -106,16 +106,30 @@ if ! ./gradlew :app:assembleBenchmark --no-daemon --stacktrace > /tmp/build.log 
   exit 1
 fi
 
-### Publish
+### Package
 APK=$(ls app/build/outputs/apk/benchmark/*arm64-v8a*.apk | head -1)
 VER=$(grep -oP "versionName = '\K[^']+" app/build.gradle | head -1)
 cp "$APK" "/tmp/kotolite-$VER.apk"
-ls -l "/tmp/kotolite-$VER.apk" >> "${GITHUB_STEP_SUMMARY:-/dev/null}" || true
+{
+  echo "### apk"
+  echo '```'
+  ls -l "/tmp/kotolite-$VER.apk"
+  sha256sum "/tmp/kotolite-$VER.apk"
+  echo '```'
+} >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+
+if [ "${PUBLISH:-false}" != "true" ]; then
+  echo "publish is off: the APK stays a workflow artifact, no release was created"
+  exit 0
+fi
+
+### Publish
 {
   printf '%s\n' "kotolite $VER (based on Kototoro $VER, manga-only build)" ""
   printf '%s\n' "What changed in this build:"
   printf '%s\n' "- Video and novels are gone at source level: the video player, the novel reader and their settings screens are deleted, along with the video player and OCR dependencies."
   printf '%s\n' "- Leftover translation, upscaling and torrent code removed, and the ML Kit OCR model files that no longer had a use."
+  printf '%s\n' "- The Notes screen is kept: it is part of the manga library, and only its novel/video rendering was cut."
   printf '%s\n' "- Interface languages limited to Arabic and English, which removes most of the resources table."
   printf '%s\n' "- The manga reader, downloads, the Discover feed, tracker notifications and the source runtimes (Tachiyomi/Mihon, Cloudstream, TVBox, Legado) are unchanged."
   printf '%s\n' "- Bear icons kept (launcher, download notification, shortcuts)."
