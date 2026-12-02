@@ -55,7 +55,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: Kototoro-app/Kototoro
-          ref: v2.5.5
+          ref: v2.5.8
           path: up
       - uses: actions/checkout@v5
         with:
