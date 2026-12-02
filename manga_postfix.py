@@ -317,6 +317,18 @@ elif 'effectiveReadingSearchPresetId' in s:
 else:
     print('WARN: DetailsViewModel anchor missing')
 
+
+# 2.5.8: the Tsundoku novel repository (new upstream file) uses the deleted novel HTML normalizer.
+# Novels are unsupported in this build, so plain text is passed through unchanged.
+p = K + 'tsundoku/TsundokuNovelRepository.kt'
+if os.path.exists(p):
+    t = rd(p)
+    t = t.replace('import org.skepsun.kototoro.reader.novel.NovelHtmlNormalizer\n', '')
+    t = t.replace('NovelHtmlNormalizer.fromPlainText(part)', 'part')
+    assert 'NovelHtmlNormalizer' not in t
+    wr(p, t)
+    print('tsundoku novel repository: normalizer reference removed')
+
 # report leftovers
 for dp, dn, fn in os.walk('app/src/main'):
     for f in fn:
