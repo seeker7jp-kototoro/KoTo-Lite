@@ -35,8 +35,8 @@ jobs:
           set -euo pipefail
           ls -l apk
           sha256sum apk/*.apk | tee -a "$GITHUB_STEP_SUMMARY"
-          test "$(stat -c%s apk/kotolite-2.5.5.apk)" = "29050375"
-          test "$(sha256sum apk/kotolite-2.5.5.apk | cut -d' ' -f1)" = "4dcf681619da7ae58c4776901724b9e7d4d06383c9f2e6c75be9b647f4d142bc"
+          test "$(stat -c%s apk/kotolite-2.5.8.apk)" = "29112163"
+          test "$(sha256sum apk/kotolite-2.5.8.apk | cut -d' ' -f1)" = "3eca34e1ddd7f01046d668361857bfb6932b7b9bce25a8c3880207f33daf8a48"
           echo "these bytes match the verified artifact" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Create the release
         env:
@@ -46,7 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           cat > /tmp/notes.md <<'NOTES'
-          kotolite 2.5.5, manga-only build
+          kotolite 2.5.8 (based on Kototoro 2.5.8, manga-only build)
 
           What changed in this build:
           - Video and novels are gone at source level: the video player, the novel reader and their settings screens are deleted, along with the video player and OCR dependencies.
@@ -54,13 +54,14 @@ jobs:
           - The Notes screen is kept, since it belongs to the manga library; only its novel and video rendering was cut. A saved video or novel note now says the content is not supported instead of jumping somewhere else.
           - Interface languages limited to Arabic and English, which removes most of the resources table.
           - The manga reader, downloads, the Discover feed, tracker notifications and the source runtimes (Tachiyomi/Mihon, Cloudstream, TVBox, Legado) are unchanged.
+          - Updated to upstream Kototoro 2.5.8 with all KoTo Lite changes carried over. One extra fix for 2.5.8: the new Tsundoku novel source code no longer points at the deleted novel reader.
           - Bear icons kept (launcher, download notification, shortcuts).
           - Same app name, package and signing key as before, so it installs over the existing KoTo Lite.
 
-          Size 29,050,375 bytes (27.7 MB), down from 51.9 MB.
-          sha256 4dcf681619da7ae58c4776901724b9e7d4d06383c9f2e6c75be9b647f4d142bc
+          Size 29,112,163 bytes (27.8 MB), down from 51.9 MB (the 2.5.5 no-translation build).
+          sha256 3eca34e1ddd7f01046d668361857bfb6932b7b9bce25a8c3880207f33daf8a48
 
           This build has not been run on a device or emulator yet. It was checked by inspecting the APK itself: package, version, signing certificate, resource languages and the classes left inside.
           NOTES
-          gh release create "$TAG" apk/kotolite-2.5.5.apk --title "$TITLE" --notes-file /tmp/notes.md --repo "$GITHUB_REPOSITORY"
+          gh release create "$TAG" apk/kotolite-2.5.8.apk --title "$TITLE" --notes-file /tmp/notes.md --repo "$GITHUB_REPOSITORY"
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName,name,url,assets | tee -a "$GITHUB_STEP_SUMMARY"
