@@ -36,7 +36,7 @@ jobs:
           ls -l apk
           sha256sum apk/*.apk | tee -a "$GITHUB_STEP_SUMMARY"
           test "$(stat -c%s apk/kotolite-2.5.8.apk)" = "29112163"
-          test "$(sha256sum apk/kotolite-2.5.8.apk | cut -d' ' -f1)" = "3eca34e1ddd7f01046d668361857bfb6932b7b9bce25a8c3880207f33daf8a48"
+          test "$(sha256sum apk/kotolite-2.5.8.apk | cut -d' ' -f1)" = "cc98807c92651dcd5834a595554afdbcc77484d6ed074d52852b3a035fec4c3d"
           echo "these bytes match the verified artifact" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Create the release
         env:
@@ -56,10 +56,11 @@ jobs:
           - The manga reader, downloads, the Discover feed, tracker notifications and the source runtimes (Tachiyomi/Mihon, Cloudstream, TVBox, Legado) are unchanged.
           - Updated to upstream Kototoro 2.5.8 with all KoTo Lite changes carried over. One extra fix for 2.5.8: the new Tsundoku novel source code no longer points at the deleted novel reader.
           - Bear icons kept (launcher, download notification, shortcuts).
+          - The app no longer checks for upstream Kototoro updates, so there is no update badge or update prompt. The "check for updates" row in Settings is disabled.
           - Same app name, package and signing key as before, so it installs over the existing KoTo Lite.
 
-          Size 29,112,163 bytes (27.8 MB), down from 51.9 MB (the 2.5.5 no-translation build).
-          sha256 3eca34e1ddd7f01046d668361857bfb6932b7b9bce25a8c3880207f33daf8a48
+          Size 29,112,163 bytes (27.8 MB).
+          sha256 cc98807c92651dcd5834a595554afdbcc77484d6ed074d52852b3a035fec4c3d
 
           This build has not been run on a device or emulator yet. It was checked by inspecting the APK itself: package, version, signing certificate, resource languages and the classes left inside.
           NOTES
