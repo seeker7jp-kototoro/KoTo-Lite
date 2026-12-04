@@ -338,3 +338,13 @@ for dp, dn, fn in os.walk('app/src/main'):
         for sym in ('PendingRemoteTranslationConsent', 'RemoteTranslationConsentDialog', 'evaluateRemoteTranslationConsent', 'isRemoteTranslationAllowed', 'TranslateVisibilityRequest'):
             if sym in t:
                 print('LEFT', sym, fp)
+
+
+# KoTo Lite: never look for upstream app updates (no update badge, no update prompt)
+p = K + 'core/github/AppUpdateRepository.kt'
+t = rd(p)
+old = 'return BuildConfig.BUILD_TYPE != BUILD_TYPE_RELEASE || appValidator.isOriginalApp.getOrNull() == true'
+assert old in t, 'update check anchor missing'
+t = t.replace(old, 'return false', 1)
+wr(p, t)
+print('app update check disabled')
