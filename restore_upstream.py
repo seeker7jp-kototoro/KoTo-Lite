@@ -40,15 +40,13 @@ PATHS = [
     'app/src/main/kotlin/org/skepsun/kototoro/reader/ui/compose/ComposeScenePagedReader.kt',
     'app/src/main/kotlin/org/skepsun/kototoro/reader/ui/compose/ComposeSceneWebtoonReader.kt',
     'app/src/main/kotlin/org/skepsun/kototoro/remotelist/ui/RemoteListViewModel.kt',
+    'app/src/main/kotlin/org/skepsun/kototoro/local/ui/compose/LocalDownloadsCard.kt',
     'app/src/main/kotlin/org/skepsun/kototoro/settings/PlaybackSettingsRoute.kt',
     'app/src/main/kotlin/org/skepsun/kototoro/settings/StorageAndNetworkSettingsRoute.kt',
-    'app/src/main/kotlin/org/skepsun/kototoro/settings/compose/DataCleanupSettingsScreen.kt',
     'app/src/main/kotlin/org/skepsun/kototoro/settings/compose/DownloadsSettingsScreen.kt',
     'app/src/main/kotlin/org/skepsun/kototoro/settings/compose/PlaybackSettingsScreen.kt',
     'app/src/main/kotlin/org/skepsun/kototoro/settings/compose/ReaderSettingsSearchNavigation.kt',
-    'app/src/main/kotlin/org/skepsun/kototoro/settings/compose/SettingsRootSections.kt',
     'app/src/main/kotlin/org/skepsun/kototoro/settings/compose/SpacesSettingsScreen.kt',
-    'app/src/main/kotlin/org/skepsun/kototoro/settings/search/SettingsSearchHelper.kt',
     'app/src/main/kotlin/org/skepsun/kototoro/settings/sources/catalog/SourcesCatalogScreen.kt',
     'app/src/main/kotlin/org/skepsun/kototoro/settings/sources/unified/UnifiedSourcesScreenBody.kt',
     'app/src/main/kotlin/org/skepsun/kototoro/settings/storage/directories/ContentDirectoriesScreen.kt',
@@ -58,6 +56,12 @@ PATHS = [
     'app/src/main/kotlin/org/skepsun/kototoro/space/ui/SpaceBrowseScope.kt',
     'core-ui/src/commonMain/kotlin/org/skepsun/kototoro/reader/ui/compose/ComposeReaderTapGrid.kt',
     'core-ui/src/commonMain/kotlin/org/skepsun/kototoro/reader/ui/compose/design/ReaderChrome.kt',
+]
+
+# Files upstream has and the merge dropped, which upstream code kept in this build still
+# needs (upstream's shell links to the local-downloads card route).
+CREATE = [
+    'app/src/main/kotlin/org/skepsun/kototoro/local/ui/compose/LocalDownloadsCard.kt',
 ]
 
 def main():
@@ -75,7 +79,14 @@ def main():
             print('could not restore', p, r.stderr.strip()[:200])
         else:
             restored += 1
-    print('restored upstream versions of', restored, 'files')
+    created = 0
+    for p in CREATE:
+        r = subprocess.run(['git', 'checkout', sha, '--', p], capture_output=True, text=True)
+        if r.returncode != 0:
+            print('could not create', p, r.stderr.strip()[:200])
+        else:
+            created += 1
+    print('restored upstream versions of', restored, 'files;', created, 'upstream-only files created')
     return 0
 
 if __name__ == '__main__':

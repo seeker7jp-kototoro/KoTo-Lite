@@ -24,9 +24,11 @@ SNAPSHOT_DIR = next((d for d in SNAPSHOT_CANDIDATES if os.path.isdir(d)), SNAPSH
 READER_MARKERS = ('/kototoro/reader/', '/reader-core/', '/reader-novel/')
 FROM_FORK = [
     'app/src/main/kotlin/org/skepsun/kototoro/local/domain/model/LocalManga.kt',
-    # Upstream's shell links to the local-downloads card route this variant drops, so the
-    # fork's shell (which matches the fork's view models) is the coherent side.
-    'app/src/main/kotlin/org/skepsun/kototoro/main/ui/compose/MainShellScene.kt',
+    # Settings: the fork's activity, section list and search index match its destination enum.
+    'app/src/main/kotlin/org/skepsun/kototoro/settings/SettingsActivity.kt',
+    'app/src/main/kotlin/org/skepsun/kototoro/settings/compose/SettingsRootSections.kt',
+    'app/src/main/kotlin/org/skepsun/kototoro/settings/search/SettingsSearchHelper.kt',
+    'app/src/main/kotlin/org/skepsun/kototoro/settings/compose/DataCleanupSettingsScreen.kt',
     # Settings: upstream's routes and destination enum carry AI/translation/torrent entries
     # whose screens this variant removes; the fork's own versions match what is left.
     'app/src/main/kotlin/org/skepsun/kototoro/settings/ReaderSettingsRoute.kt',
@@ -36,7 +38,11 @@ FROM_FORK = [
     # options sheet uses.
     'app/src/main/kotlin/org/skepsun/kototoro/reader/ui/compose/ReaderMangaQuickActions.kt',
 ]
-FROM_UPSTREAM = []
+FROM_UPSTREAM = [
+    # The shell and the library screens it drives are both upstream's; the local-downloads
+    # card route it links to is restored from upstream alongside it.
+    'app/src/main/kotlin/org/skepsun/kototoro/main/ui/compose/MainShellScene.kt',
+]
 
 
 def take(rev, path, must_exist=True):
