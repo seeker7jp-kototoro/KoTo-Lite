@@ -78,6 +78,7 @@ git commit -q -m "manga-only merge"
 
 ### Files the merge left as a stale hybrid: take upstream's version
 python3 lite/restore_upstream.py
+python3 lite/kotolite_261_fixes.py
 
 ### Finish removing the translation subsystem: drop the package the fork deleted and the
 ### references 2.5.5 still has in three files
