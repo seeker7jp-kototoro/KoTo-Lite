@@ -348,3 +348,23 @@ assert old in t, 'update check anchor missing'
 t = t.replace(old, 'return false', 1)
 wr(p, t)
 print('app update check disabled')
+# 2.6.1: upstream added novel-only files under reader/novel that the manga-only merge
+# never saw (they did not exist in the fork's base). Novels are not part of this build,
+# so drop them instead of letting them reference deleted novel classes.
+for rel in (
+    'reader/novel/NovelTranslationStyle.kt',
+    'reader/novel/compose/NovelTtsScrollHelper.kt',
+    'reader/novel/tts/engine/SystemTextToSpeech.kt',
+):
+    p = K + rel
+    if os.path.exists(p):
+        os.remove(p)
+        print('removed novel-only file', rel)
+for rel in (
+    'app/src/test/kotlin/org/skepsun/kototoro/reader/novel/NovelTranslationStyleTest.kt',
+    'app/src/test/kotlin/org/skepsun/kototoro/reader/novel/compose/NovelTtsScrollHelperTest.kt',
+    'app/src/test/kotlin/org/skepsun/kototoro/video/player/PlaybackMediaSourceTest.kt',
+):
+    if os.path.exists(rel):
+        os.remove(rel)
+        print('removed novel/video-only test', rel)
