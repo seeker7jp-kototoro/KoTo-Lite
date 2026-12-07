@@ -363,6 +363,14 @@ for rel in (
 # 2.6.0 split the reader quick sheet into Page / Navigate / Options. This build keeps the
 # fork's reader and its single sheet, so the split's screen is dropped: it calls sheet APIs
 # (initialDestination, expandToThreeQuarter, ReaderScopeBadge) that this reader does not have.
+# 2.6.0's full-page comparison and 1:1 inspect view: its helpers live in upstream's
+# colour-correction editor, which this build keeps from the fork.
+for rel in (
+    K + 'reader/ui/colorfilter/ReaderComparisonInspectDialog.kt',
+):
+    if os.path.exists(rel):
+        os.remove(rel)
+        print('removed 2.6.x reader comparison dialog', rel)
 for rel in (
     'core-ui/src/commonMain/kotlin/org/skepsun/kototoro/reader/ui/compose/ReaderDestinationOptionsSheet.kt',
 ):

@@ -24,14 +24,23 @@ SNAPSHOT_DIR = next((d for d in SNAPSHOT_CANDIDATES if os.path.isdir(d)), SNAPSH
 READER_MARKERS = ('/kototoro/reader/', '/reader-core/', '/reader-novel/')
 FROM_FORK = [
     'app/src/main/kotlin/org/skepsun/kototoro/local/domain/model/LocalManga.kt',
-]
-FROM_UPSTREAM = [
+    # Upstream's shell links to the local-downloads card route this variant drops, so the
+    # fork's shell (which matches the fork's view models) is the coherent side.
     'app/src/main/kotlin/org/skepsun/kototoro/main/ui/compose/MainShellScene.kt',
+    # Settings: upstream's routes and destination enum carry AI/translation/torrent entries
+    # whose screens this variant removes; the fork's own versions match what is left.
+    'app/src/main/kotlin/org/skepsun/kototoro/settings/ReaderSettingsRoute.kt',
+    'app/src/main/kotlin/org/skepsun/kototoro/settings/SettingsDestination.kt',
+    'app/src/main/kotlin/org/skepsun/kototoro/settings/userdata/storage/DataCleanupSettingsRoute.kt',
+    # Fork-only file the merge dropped: it defines MangaQuickActionId, which the fork's reader
+    # options sheet uses.
+    'app/src/main/kotlin/org/skepsun/kototoro/reader/ui/compose/ReaderMangaQuickActions.kt',
 ]
+FROM_UPSTREAM = []
 
 
-def take(rev, path):
-    if not os.path.exists(path):
+def take(rev, path, must_exist=True):
+    if must_exist and not os.path.exists(path):
         return False
     r = subprocess.run(['git', 'checkout', rev, '--', path], capture_output=True, text=True)
     if r.returncode != 0:
@@ -50,7 +59,7 @@ def main():
         if upstream_sha and take(upstream_sha, p):
             taken += 1
     for p in FROM_FORK:
-        if take(FORK, p):
+        if take(FORK, p, must_exist=False):
             taken += 1
 
     listing = subprocess.run(['git', 'ls-tree', '-r', '--name-only', FORK],
