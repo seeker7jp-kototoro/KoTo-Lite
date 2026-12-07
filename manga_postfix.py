@@ -385,3 +385,14 @@ for rel in (
     if os.path.exists(rel):
         os.remove(rel)
         print('removed novel/video-only test', rel)
+
+# 2.6.x replaced the per-corner badge strings; the fork's settings search still lists them.
+_badge_search = 'app/src/main/kotlin/org/skepsun/kototoro/settings/search/SettingsSearchHelper.kt'
+if os.path.exists(_badge_search):
+    _t = rd(_badge_search)
+    _block = '        addAppearanceItems(listOf(\n            "badges_top_left" to R.string.badge_top_left,\n            "badges_top_right" to R.string.badge_top_right,\n            "badges_bottom_left" to R.string.badge_bottom_left,\n            "badges_bottom_right" to R.string.badge_bottom_right,\n        ), SettingsDestination.AppearanceBadgesSettings, R.string.badges_in_lists)\n'
+    if _block in _t:
+        wr(_badge_search, _t.replace(_block, '', 1))
+        print('dropped cover-badge settings search entries')
+    else:
+        print('note: cover-badge settings search block not found')

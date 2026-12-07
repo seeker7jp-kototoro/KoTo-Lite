@@ -29,6 +29,8 @@ FROM_FORK = [
     'app/src/main/kotlin/org/skepsun/kototoro/settings/compose/SettingsRootSections.kt',
     'app/src/main/kotlin/org/skepsun/kototoro/settings/search/SettingsSearchHelper.kt',
     'app/src/main/kotlin/org/skepsun/kototoro/settings/compose/DataCleanupSettingsScreen.kt',
+    'app/src/main/kotlin/org/skepsun/kototoro/settings/PlaybackSettingsRoute.kt',
+    'app/src/main/kotlin/org/skepsun/kototoro/settings/compose/PlaybackSettingsScreen.kt',
     # Settings: upstream's routes and destination enum carry AI/translation/torrent entries
     # whose screens this variant removes; the fork's own versions match what is left.
     'app/src/main/kotlin/org/skepsun/kototoro/settings/ReaderSettingsRoute.kt',
