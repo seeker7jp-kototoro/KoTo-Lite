@@ -3,6 +3,9 @@ set -euo pipefail
 git config user.email build@local
 git config user.name build
 
+### Remember the upstream commit so restore_upstream.py can take files from it
+git rev-parse HEAD > /tmp/upstream_sha
+
 ### Patch (same patch as lite2nt)
 grep -oP "echo '\K[A-Za-z0-9+/=]+(?=')" lite/.github/workflows/lite2nt.yml | tr -d '\n' | base64 -d | gunzip > /tmp/patch.py
 python3 /tmp/patch.py
@@ -72,6 +75,9 @@ fi
 for f in $(git status --porcelain | grep -E "^UD" | awk '{print $2}'); do git rm -q -f "$f"; done
 for f in $(git status --porcelain | grep -E "^(UU|AA|DU)" | awk '{print $2}'); do git checkout --theirs -- "$f" 2>/dev/null || true; git add "$f"; done
 git commit -q -m "manga-only merge"
+
+### Files the merge left as a stale hybrid: take upstream's version
+python3 lite/restore_upstream.py
 
 ### Finish removing the translation subsystem: drop the package the fork deleted and the
 ### references 2.5.5 still has in three files
