@@ -360,6 +360,15 @@ for rel in (
     if os.path.exists(p):
         os.remove(p)
         print('removed novel-only file', rel)
+# 2.6.0 split the reader quick sheet into Page / Navigate / Options. This build keeps the
+# fork's reader and its single sheet, so the split's screen is dropped: it calls sheet APIs
+# (initialDestination, expandToThreeQuarter, ReaderScopeBadge) that this reader does not have.
+for rel in (
+    'core-ui/src/commonMain/kotlin/org/skepsun/kototoro/reader/ui/compose/ReaderDestinationOptionsSheet.kt',
+):
+    if os.path.exists(rel):
+        os.remove(rel)
+        print('removed 2.6.x reader sheet file', rel)
 for rel in (
     'app/src/test/kotlin/org/skepsun/kototoro/reader/novel/NovelTranslationStyleTest.kt',
     'app/src/test/kotlin/org/skepsun/kototoro/reader/novel/compose/NovelTtsScrollHelperTest.kt',

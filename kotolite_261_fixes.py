@@ -12,10 +12,15 @@
    LocalMangaRepository (kept by the merge) reads.
 """
 import os
+import shutil
 import subprocess
 import sys
 
 FORK = 'refs/remotes/fork/manga-only'
+_HERE = os.path.dirname(os.path.abspath(__file__))
+SNAPSHOT_CANDIDATES = [os.path.join(_HERE, 'reader_258'), os.path.join(_HERE, 'lite', 'reader_258'),
+                       'lite/reader_258', 'reader_258']
+SNAPSHOT_DIR = next((d for d in SNAPSHOT_CANDIDATES if os.path.isdir(d)), SNAPSHOT_CANDIDATES[0])
 READER_MARKERS = ('/kototoro/reader/', '/reader-core/', '/reader-novel/')
 FROM_FORK = [
     'app/src/main/kotlin/org/skepsun/kototoro/local/domain/model/LocalManga.kt',
@@ -58,7 +63,21 @@ def main():
     for p in reader:
         if take(FORK, p):
             taken += 1
+    # Files the shipped 2.5.8 build carried that the fork's own tree does not: taking them
+    # back keeps the reader Ahmed runs today exactly as it is (save-page formats, crop editor
+    # decoding, reader view-model and activity details).
+    overlaid = 0
+    for root, _dirs, names in os.walk(SNAPSHOT_DIR):
+        for name in names:
+            if not name.endswith('.kt'):
+                continue
+            src = os.path.join(root, name)
+            rel = os.path.relpath(src, SNAPSHOT_DIR)
+            if os.path.exists(rel):
+                shutil.copyfile(src, rel)
+                overlaid += 1
     print('seam files taken:', taken, '(reader files from fork:', len(reader), ')')
+    print('reader files restored from the 2.5.8 snapshot:', overlaid)
     return 0
 
 
