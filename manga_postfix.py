@@ -329,6 +329,23 @@ if os.path.exists(p):
     wr(p, t)
     print('tsundoku novel repository: normalizer reference removed')
 
+# 2.6.3 added a super-resolution output-quality preference whose bounds come from the
+# reader's super-resolution manager, which this build drops with the upscaling pipeline.
+# Nothing else reads the preference, so keep it with the same numbers written inline.
+p = K + 'core/prefs/AppSettings.kt'
+if os.path.exists(p):
+    s = rd(p)
+    before = s
+    for name, value in (
+        ('DEFAULT_OUTPUT_QUALITY', '92'),
+        ('MIN_OUTPUT_QUALITY', '70'),
+        ('MAX_OUTPUT_QUALITY', '100'),
+    ):
+        s = s.replace('org.skepsun.kototoro.reader.domain.ReaderSuperResolutionManager.' + name, value)
+    if s != before:
+        wr(p, s)
+        print('super-resolution quality preference: manager constants inlined')
+
 # report leftovers
 for dp, dn, fn in os.walk('app/src/main'):
     for f in fn:
