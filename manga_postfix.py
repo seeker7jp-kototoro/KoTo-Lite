@@ -346,6 +346,21 @@ if os.path.exists(p):
         wr(p, s)
         print('super-resolution quality preference: manager constants inlined')
 
+# 2.6.4 added two reader switches, slider page preview and the break reminder, whose
+# features live in upstream's reader; this build runs the fork's reader instead, so both
+# switches would sit in the settings doing nothing. Drop the two rows.
+p = K + 'settings/compose/ReaderSettingsScreen.kt'
+if os.path.exists(p):
+    s = rd(p)
+    a = "            SettingsSwitchPreference(\n                title = stringResource(R.string.reader_slider_preview),"
+    b = "            SettingsSwitchPreference(\n                title = stringResource(R.string.reader_multitask),"
+    i, j = s.find(a), s.find(b)
+    if 0 <= i < j:
+        wr(p, s[:i] + s[j:])
+        print('dropped the slider-preview and break-reminder reader switches')
+    else:
+        print('note: the 2.6.4 reader switches were not found in', p)
+
 # report leftovers
 for dp, dn, fn in os.walk('app/src/main'):
     for f in fn:
