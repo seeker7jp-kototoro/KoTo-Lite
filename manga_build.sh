@@ -106,6 +106,16 @@ python3 lite/strip_cloudstream.py
 git add -A
 git commit -q -m "remove the cloudstream runtime"
 
+### Remove the screens he never opens: stats, source migration, community, Google Drive sync
+python3 lite/strip_r4.py
+git add -A
+git commit -q -m "remove the stats, migration, community and google drive sync screens"
+
+### Crypto: the platform's own TLS instead of the bundled provider, and no secp256k1 once the community keys are gone
+python3 lite/strip_r4_crypto.py
+git add -A
+git commit -q -m "drop the shipped conscrypt and secp256k1 native libs"
+
 ### Keep only Arabic and English resources
 cat > /tmp/loc.py <<'PYEOF'
 import re
@@ -152,7 +162,7 @@ fi
 
 ### Publish
 {
-  printf '%s\n' "kotolite $VER-r3 (based on Kototoro $VER, manga-only build)" ""
+  printf '%s\n' "kotolite $VER-r4 (based on Kototoro $VER, manga-only build)" ""
   printf '%s\n' "What changed in this build:"
   printf '%s\n' "- The Cloudstream video engine is gone: its plugin runtime, its host shims and its settings surfaces were removed, together with the NewPipe extractor, Jackson and the Cloudstream plugin repository handling that existed only for it. Video sources were the only thing it served."
   printf '%s\n' "- Tracking sites are gone from the interface: the \"Site accounts and progress sync\" settings entry, its row in the top menu and the screen behind it were removed, and so was the Shikimori tab in search with its Discover-on-Shikimori panel."
@@ -162,11 +172,19 @@ fi
   printf '%s\n' "- Video and novels are gone at source level: the video player, the novel reader and their settings screens are deleted, along with the video player and OCR dependencies."
   printf '%s\n' "- Leftover translation, upscaling and torrent code removed, and the ML Kit OCR model files that no longer had a use."
   printf '%s\n' "- The Notes screen is kept: it is part of the manga library, and only its novel/video rendering was cut."
-  printf '%s\n' "- The manga reader, downloads, the Discover feed, tracker notifications and the source runtimes (Tachiyomi/Mihon, Cloudstream, TVBox, Legado) are unchanged."
+  printf '%s\n' "- The manga reader, downloads, the Discover feed, tracker notifications and the source runtimes (Tachiyomi/Mihon, TVBox, Legado) are unchanged."
   printf '%s\n' "- Bear icons kept (launcher, download notification, shortcuts)."
   printf '%s\n' "- Same app name, package and signing key as before, so it installs over the existing KoTo Lite."
+  printf '%s\n' ""
+  printf '%s\n' "What changed in r4:"
+  printf '%s\n' "- The reading statistics screen is gone, with its settings entry. The history header still shows the reading summary."
+  printf '%s\n' "- Source migration is gone: its screens, the migrate action on a title, the duplicates finder, the source-health banner and the duplicate check when saving a favourite went with it."
+  printf '%s\n' "- Community ratings are gone: the rating section on a title, the community strip in the suggestions feed and the community settings were removed, together with the keys behind them."
+  printf '%s\n' "- Google Drive sync is gone: its settings screen, its sync services and its account wiring were removed. Local backups, WebDAV backup and restore are untouched."
+  printf '%s\n' "- Two bundled crypto libraries were dropped: the shipped TLS provider (conscrypt) and the secp256k1 native library. TLS uses the platform provider (TLS 1.3 on Android 10+, TLS 1.2 below), and nothing was left using secp256k1 once the community keys went."
+  printf '%s\n' "- Everything else is as in r3: the same manga sources, reader, downloads, search and filters."
 } > /tmp/notes.txt
-TAG="kotolite-$VER-r3"
+TAG="kotolite-$VER-r4"
 gh release delete "$TAG" --yes -R "$GITHUB_REPOSITORY" 2>/dev/null || true
 gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" >/dev/null 2>&1 || true
-gh release create -R "$GITHUB_REPOSITORY" "$TAG" "/tmp/kotolite-$VER.apk" --title "kotolite $VER-r3" --notes-file /tmp/notes.txt
+gh release create -R "$GITHUB_REPOSITORY" "$TAG" "/tmp/kotolite-$VER.apk" --title "kotolite $VER-r4" --notes-file /tmp/notes.txt
