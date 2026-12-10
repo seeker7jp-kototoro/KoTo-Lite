@@ -81,7 +81,34 @@ if 'community' in SECTIONS:
             } else {
                 null
             },''', '            onMetaRatingClick = null,')
-    cut(p, 'if (!preferLightweightFirstFrame && communityContent != null) {', 'modifier = Modifier.bringIntoViewRequester(ratingBringIntoView),')
+    rep(p, '''        if (!preferLightweightFirstFrame && communityContent != null) {
+            DetailsRatingHost(
+                content = communityContent,
+                community = communityState,
+                communityViewModel = communityViewModel,
+                trackerRefs = communityTrackerRefs,
+                sourceScore = sourceScore,
+                linkedTrackingItems = linkedTrackingItems,
+                trackerRating = unifiedRating,
+                onUpdateTrackerRating = onUpdateTrackerRating,
+                horizontalPadding = outerHorizontalPadding,
+                onSearchTitle = { title -> onActionClick(DetailsAction.SearchTitleEverywhere(title)) },
+                onOpenContent = { content -> onActionClick(DetailsAction.OpenContent(content)) },
+                trackerCommentCount = trackerCommentCount,
+                trackerReviewCount = trackerReviewCount,
+                onOpenTrackerComments = { onActionClick(DetailsAction.ShowTrackerComments) },
+                onOpenTrackerReviews = { onActionClick(DetailsAction.ShowTrackerReviews) },
+                modifier = Modifier.bringIntoViewRequester(ratingBringIntoView),
+            )
+        }
+''', '')
+    rep(p, '''        val sourceScore = remember(communityContent?.hasRating, communityContent?.rating) {
+            communityContent?.takeIf { it.hasRating }
+                ?.let { String.format(java.util.Locale.getDefault(), "%.1f", it.rating * 10f) }
+        }''', '''        val sourceScore = remember(mangaDetails?.hasRating, mangaDetails?.rating) {
+            mangaDetails?.takeIf { it.hasRating }
+                ?.let { String.format(java.util.Locale.getDefault(), "%.1f", it.rating * 10f) }
+        }''')
     rep(p, '        val ratingBringIntoView = remember { BringIntoViewRequester() }\n', '')
     rep(p, '        val ratingScope = rememberCoroutineScope()\n', '')
 
@@ -126,7 +153,9 @@ if 'community' in SECTIONS:
         onCommunityRecoveryKeyClick = communityViewModel::showRecoveryKey,
         onCommunityNicknameClick = communityViewModel::showNickname,
 ''', '')
-    cut(p, 'val clipboard = LocalClipboardManager.current', '    )\n}')
+    cut(p, 'val clipboard = LocalClipboardManager.current', '    )')
+    if not rd(p).rstrip().endswith('}'):
+        wr(p, rd(p).rstrip('\n') + '\n}\n')
 
     # main shell: the community strip in the suggestions header
     p = APP + '/main/ui/compose/MainShellScene.kt'
@@ -230,6 +259,7 @@ if 'migration' in SECTIONS:
         Unit
     }
 ''', '')
+    rep_all(p, 'onMigrateSource = onMigrateSource,\n', '')
     rep(p, '    val duplicateViewModel: org.skepsun.kototoro.migration.ui.duplicate.DuplicateFavouriteViewModel = hiltViewModel()\n', '')
     rep(p, '    val duplicateResult by duplicateViewModel.duplicates.collectAsStateWithLifecycle()\n', '')
     rep(p, '    var skipDuplicateSheet by remember { mutableStateOf(false) }\n', '')
@@ -289,7 +319,19 @@ if 'migration' in SECTIONS:
     p = APP + '/list/ui/compose/AppContentListRoute.kt'
     rep(p, 'appRouter.openMigration(selectionWorkIds.toLongArray())', 'Unit')
     p = APP + '/main/ui/compose/MainShellScene.kt'
-    cut(p, 'appRouter.openMigrationSources()', 'appRouter.openMigrationSources()')
+    rep(p, '''                            KototoroTopBarMenuAction(
+                                org.skepsun.kototoro.R.string.migration_sources_title,
+                                org.skepsun.kototoro.R.drawable.ic_swap_vert,
+                            ) {
+                                appRouter.openMigrationSources()
+                            },
+                            KototoroTopBarMenuAction(
+                                org.skepsun.kototoro.R.string.library_duplicates_title,
+                                org.skepsun.kototoro.R.drawable.ic_search,
+                            ) {
+                                appRouter.openLibraryDuplicates()
+                            },
+''', '')
     p = APP + '/alternatives/ui/compose/AlternativesSheetRoute.kt'
     s = rd(p)
     if 'migrationTarget' in s:
@@ -349,6 +391,7 @@ if 'sync' in SECTIONS:
     rep(p, 'import org.skepsun.kototoro.sync.google.data.GoogleDriveSyncSettings\n', '')
     rep(p, '    lateinit var googleDriveSyncSettings: GoogleDriveSyncSettings\n', '')
     rep(p, '                    googleDriveSyncSettings = googleDriveSyncSettings,\n', '')
+    rep(p, '    @Inject\n\n    private val isMasterDetails', '    private val isMasterDetails')
     p = APP + '/settings/sources/unified/UnifiedSourcesViewModel.kt'
     rep(p, 'import org.skepsun.kototoro.sync.google.domain.ExtensionRemovalLog\n', '')
     drop_lines(p, r'^\s+ExtensionRemovalLog\.record\(')
@@ -361,6 +404,13 @@ if 'sync' in SECTIONS:
                 }
 ''', '')
     p = APP + '/backups/ui/periodical/PeriodicalBackupSettingsViewModel.kt'
+    rep(p, '''        if (value) {
+            googleDriveSyncSettings.isSyncEnabled = false
+            launchJob(Dispatchers.Default) {
+                googleDriveSyncScheduler.unschedule()
+            }
+        }
+''', '')
     rep(p, 'import org.skepsun.kototoro.sync.google.data.GoogleDriveSyncSettings\n', '')
     rep(p, 'import org.skepsun.kototoro.sync.google.work.GoogleDriveSyncWorker\n', '')
     rep(p, '    private val googleDriveSyncSettings: GoogleDriveSyncSettings,\n', '')
