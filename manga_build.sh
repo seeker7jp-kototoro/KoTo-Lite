@@ -90,6 +90,12 @@ python3 lite/manga_postfix.py
 git add -A
 git commit -q -m "remove leftover translation code"
 
+### Take the tracking surfaces out of the reader UI: settings entry, top-bar row,
+### the users/tracking screen and the metadata (Shikimori) tab in search
+python3 lite/tracking_surface_strip.py
+git add -A
+git commit -q -m "remove tracking surfaces"
+
 ### Keep only Arabic and English resources
 cat > /tmp/loc.py <<'PYEOF'
 import re
@@ -136,9 +142,10 @@ fi
 
 ### Publish
 {
-  printf '%s\n' "kotolite $VER (based on Kototoro $VER, manga-only build)" ""
+  printf '%s\n' "kotolite $VER-r2 (based on Kototoro $VER, manga-only build)" ""
   printf '%s\n' "What changed in this build:"
-  printf '%s\n' "- Base moved to Kototoro 2.6.5, with every KoTo Lite modification carried over."
+  printf '%s\n' "- Tracking sites are gone from the interface: the \"Site accounts and progress sync\" settings entry, its row in the top menu and the screen behind it were removed, and so was the Shikimori tab in search with its Discover-on-Shikimori panel."
+  printf '%s\n' "- Nothing else changed: the reader, search, filters, sources, downloads and the rest of the settings are the same as 2.6.5."
   printf '%s\n' "- Page translation is not in this build: the r2 attempt did not work and was removed."
   printf '%s\n' "- Video and novels are gone at source level: the video player, the novel reader and their settings screens are deleted, along with the video player and OCR dependencies."
   printf '%s\n' "- Leftover translation, upscaling and torrent code removed, and the ML Kit OCR model files that no longer had a use."
@@ -148,7 +155,7 @@ fi
   printf '%s\n' "- Bear icons kept (launcher, download notification, shortcuts)."
   printf '%s\n' "- Same app name, package and signing key as before, so it installs over the existing KoTo Lite."
 } > /tmp/notes.txt
-TAG="kotolite-$VER"
+TAG="kotolite-$VER-r2"
 gh release delete "$TAG" --yes -R "$GITHUB_REPOSITORY" 2>/dev/null || true
 gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" >/dev/null 2>&1 || true
-gh release create -R "$GITHUB_REPOSITORY" "$TAG" "/tmp/kotolite-$VER.apk" --title "kotolite $VER" --notes-file /tmp/notes.txt
+gh release create -R "$GITHUB_REPOSITORY" "$TAG" "/tmp/kotolite-$VER.apk" --title "kotolite $VER-r2" --notes-file /tmp/notes.txt
