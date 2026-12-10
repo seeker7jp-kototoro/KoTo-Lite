@@ -390,7 +390,7 @@ if 'sync' in SECTIONS:
     if 'googleDrive' in s: print('  !! work schedule manager still mentions drive')
     p = APP + '/settings/SettingsActivity.kt'
     rep(p, 'import org.skepsun.kototoro.sync.google.data.GoogleDriveSyncSettings\n', '')
-    rep(p, '    lateinit var googleDriveSyncSettings: GoogleDriveSyncSettings\n', '')
+    rep(p, '    @Inject\n    lateinit var googleDriveSyncSettings: GoogleDriveSyncSettings\n', '')
     rep(p, '                    googleDriveSyncSettings = googleDriveSyncSettings,\n', '')
     rep(p, '    @Inject\n\n    private val isMasterDetails', '    private val isMasterDetails')
     p = APP + '/settings/sources/unified/UnifiedSourcesViewModel.kt'
@@ -398,7 +398,7 @@ if 'sync' in SECTIONS:
     drop_lines(p, r'^\s+ExtensionRemovalLog\.record\(')
     p = APP + '/backups/ui/restore/RestoreService.kt'
     rep(p, 'import org.skepsun.kototoro.sync.google.data.GoogleDriveSyncSettings\n', '')
-    rep(p, '    lateinit var googleDriveSyncSettings: GoogleDriveSyncSettings\n', '')
+    rep(p, '    @Inject\n    lateinit var googleDriveSyncSettings: GoogleDriveSyncSettings\n', '')
     rep(p, '            val wasGoogleDriveSyncEnabled = googleDriveSyncSettings.isSignedIn && googleDriveSyncSettings.isSyncEnabled\n', '')
     rep(p, '''                if (wasGoogleDriveSyncEnabled) {
                     disableWebDavSync()
@@ -535,4 +535,29 @@ if 'sync' in SECTIONS:
 p = R + '/app/build.gradle'
 rep(p, '\t\tversionCode = 1289', '\t\tversionCode = 1290')
 
-print('r4 strip done')
+# safety net: an @Inject left dangling above an override / annotation is a Dagger member-injection site
+dangling = 0
+for root, _, files in os.walk(APP):
+    for fn in files:
+        if not fn.endswith('.kt'):
+            continue
+        fp = os.path.join(root, fn)
+        lines = rd(fp).split('\n')
+        out = []
+        i = 0
+        while i < len(lines):
+            line = lines[i]
+            if line.strip() == '@Inject':
+                j = i + 1
+                while j < len(lines) and lines[j].strip() == '':
+                    j += 1
+                nxt = lines[j].strip() if j < len(lines) else ''
+                if not any(k in nxt for k in ('lateinit ', 'val ', 'var ', 'fun ', 'constructor')) and not nxt.startswith('@'):
+                    print('  ~~ dropping dangling @Inject in %s before %r' % (os.path.relpath(fp, R), nxt[:60]))
+                    dangling += 1
+                    i += 1
+                    continue
+            out.append(line)
+            i += 1
+        wr(fp, '\n'.join(out))
+print('r4 strip done (dangling @Inject dropped: %d)' % dangling)
