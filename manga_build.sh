@@ -132,8 +132,9 @@ fi
 
 ### Publish
 {
-  printf '%s\n' "kotolite $VER (based on Kototoro $VER, manga-only build)" ""
+  printf '%s\n' "kotolite $VER-r3 (based on Kototoro $VER, manga-only build)" ""
   printf '%s\n' "What changed in this build:"
+  printf '%s\n' "- The page translation added in r2 was removed: it did not work in the reader. This build is the r1 code again, byte for byte."
   printf '%s\n' "- Video and novels are gone at source level: the video player, the novel reader and their settings screens are deleted, along with the video player and OCR dependencies."
   printf '%s\n' "- Leftover translation, upscaling and torrent code removed, and the ML Kit OCR model files that no longer had a use."
   printf '%s\n' "- The Notes screen is kept: it is part of the manga library, and only its novel/video rendering was cut."
@@ -142,4 +143,7 @@ fi
   printf '%s\n' "- Bear icons kept (launcher, download notification, shortcuts)."
   printf '%s\n' "- Same app name, package and signing key as before, so it installs over the existing KoTo Lite."
 } > /tmp/notes.txt
-gh release create -R "$GITHUB_REPOSITORY" "kotolite-$VER-manga-r$GITHUB_RUN_NUMBER" "/tmp/kotolite-$VER.apk" --title "kotolite $VER" --notes-file /tmp/notes.txt
+TAG="kotolite-$VER-r3"
+gh release delete "$TAG" --yes -R "$GITHUB_REPOSITORY" 2>/dev/null || true
+gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" >/dev/null 2>&1 || true
+gh release create -R "$GITHUB_REPOSITORY" "$TAG" "/tmp/kotolite-$VER.apk" --title "kotolite $VER-r3" --notes-file /tmp/notes.txt
