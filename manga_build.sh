@@ -116,6 +116,11 @@ python3 lite/strip_r4_crypto.py
 git add -A
 git commit -q -m "drop the shipped conscrypt and secp256k1 native libs"
 
+### Remove the discovery feed from Explore and the Spaces settings entry
+python3 lite/strip_r5.py
+git add -A
+git commit -q -m "remove the discovery feed and the spaces settings"
+
 ### Keep only Arabic and English resources
 cat > /tmp/loc.py <<'PYEOF'
 import re
@@ -166,7 +171,7 @@ fi
 
 ### Publish
 {
-  printf '%s\n' "kotolite $VER-r4 (based on Kototoro $VER, manga-only build)" ""
+  printf '%s\n' "kotolite $VER-r5 (based on Kototoro $VER, manga-only build)" ""
   printf '%s\n' "What changed in this build:"
   printf '%s\n' "- The Cloudstream video engine is gone: its plugin runtime, its host shims and its settings surfaces were removed, together with the NewPipe extractor, Jackson and the Cloudstream plugin repository handling that existed only for it. Video sources were the only thing it served."
   printf '%s\n' "- Tracking sites are gone from the interface: the \"Site accounts and progress sync\" settings entry, its row in the top menu and the screen behind it were removed, and so was the Shikimori tab in search with its Discover-on-Shikimori panel."
@@ -187,13 +192,18 @@ fi
   printf '%s\n' "- Google Drive sync is gone: its settings screen, its sync services and its account wiring were removed. Local backups, WebDAV backup and restore are untouched."
   printf '%s\n' "- Two bundled crypto libraries were dropped: the shipped TLS provider (conscrypt) and the secp256k1 native library. TLS uses the platform provider (TLS 1.3 on Android 10+, TLS 1.2 below), and nothing was left using secp256k1 once the community keys went."
   printf '%s\n' "- Everything else is as in r3: the same manga sources, reader, downloads, search and filters."
+  printf '%s\n' ""
+  printf '%s\n' "What changed in r5:"
+  printf '%s\n' "- The Discover feed is gone: the compass toggle on the Explore tab, the feed page behind it, its row editor and its hide-from-library menu entry were removed. The sources list, the filters and search are exactly as they were."
+  printf '%s\n' "- The Spaces settings entry is gone, with its screen and the switcher UI that only configured it. Manga is the only space left in the build, so the library, search and the reader behave as before."
+  printf '%s\n' "- Everything else is as in r4."
 } > /tmp/notes.txt
-TAG="kotolite-$VER-r4"
+TAG="kotolite-$VER-r5"
 gh release delete "$TAG" --yes -R "$GITHUB_REPOSITORY" 2>/dev/null || true
 gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" >/dev/null 2>&1 || true
 ok=0
 for i in 1 2 3 4 5; do
-  if gh release create -R "$GITHUB_REPOSITORY" "$TAG" "/tmp/kotolite-$VER.apk" --title "kotolite $VER-r4" --notes-file /tmp/notes.txt; then ok=1; break; fi
+  if gh release create -R "$GITHUB_REPOSITORY" "$TAG" "/tmp/kotolite-$VER.apk" --title "kotolite $VER-r5" --notes-file /tmp/notes.txt; then ok=1; break; fi
   echo "release create attempt $i failed, retrying in 20s"
   sleep 20
 done
