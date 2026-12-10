@@ -136,6 +136,10 @@ if ! ./gradlew :app:assembleBenchmark --no-daemon --stacktrace > /tmp/build.log 
     echo '```'
     grep -A6 -m3 "What went wrong" /tmp/build.log | cut -c1-400 || true
     grep -E "^e: |error:" /tmp/build.log | head -120 | sed "s|file:///home/runner/work/KoTo-Lite/KoTo-Lite/||" | cut -c1-300 || true
+    echo '--- dagger context ---'
+    grep -n -B12 -A6 'MissingBinding' /tmp/build.log | head -120 | sed "s|file:///home/runner/work/KoTo-Lite/KoTo-Lite/||" | cut -c1-400 || true
+    echo '--- injected at ---'
+    grep -n 'is injected at' /tmp/build.log | head -40 | cut -c1-400 || true
     echo '```'
   } > /tmp/errs.txt
   cat /tmp/errs.txt
