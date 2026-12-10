@@ -182,7 +182,7 @@ fi
   printf '%s\n' ""
   printf '%s\n' "What changed in r4:"
   printf '%s\n' "- The reading statistics screen is gone, with its settings entry. The history header still shows the reading summary."
-  printf '%s\n' "- Source migration is gone: its screens, the migrate action on a title, the duplicates finder, the source-health banner and the duplicate check when saving a favourite went with it."
+  printf '%s\n' "- Source migration is gone: its screens, the migrate action on a title, the source-health banner and the duplicate check when a favourite is saved went with it. The duplicate detection the external backup import review uses stays, because that import still needs it."
   printf '%s\n' "- Community ratings are gone: the rating section on a title, the community strip in the suggestions feed and the community settings were removed, together with the keys behind them."
   printf '%s\n' "- Google Drive sync is gone: its settings screen, its sync services and its account wiring were removed. Local backups, WebDAV backup and restore are untouched."
   printf '%s\n' "- Two bundled crypto libraries were dropped: the shipped TLS provider (conscrypt) and the secp256k1 native library. TLS uses the platform provider (TLS 1.3 on Android 10+, TLS 1.2 below), and nothing was left using secp256k1 once the community keys went."
@@ -191,4 +191,13 @@ fi
 TAG="kotolite-$VER-r4"
 gh release delete "$TAG" --yes -R "$GITHUB_REPOSITORY" 2>/dev/null || true
 gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" >/dev/null 2>&1 || true
-gh release create -R "$GITHUB_REPOSITORY" "$TAG" "/tmp/kotolite-$VER.apk" --title "kotolite $VER-r4" --notes-file /tmp/notes.txt
+ok=0
+for i in 1 2 3 4 5; do
+  if gh release create -R "$GITHUB_REPOSITORY" "$TAG" "/tmp/kotolite-$VER.apk" --title "kotolite $VER-r4" --notes-file /tmp/notes.txt; then ok=1; break; fi
+  echo "release create attempt $i failed, retrying in 20s"
+  sleep 20
+done
+if [ "$ok" != 1 ]; then
+  echo "PUBLISH FAILED: release create failed after 5 attempts; the APK is still uploaded as a workflow artifact"
+  { echo "### PUBLISH FAILED"; echo "The release was not created. Download the workflow artifact and publish it by hand."; } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+fi
