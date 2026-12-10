@@ -96,6 +96,11 @@ python3 lite/tracking_surface_strip.py
 git add -A
 git commit -q -m "remove tracking surfaces"
 
+### English only: one language in the APK, no language picker
+python3 lite/english_only.py
+git add -A
+git commit -q -m "english only"
+
 ### Keep only Arabic and English resources
 cat > /tmp/loc.py <<'PYEOF'
 import re
@@ -103,7 +108,7 @@ p = 'app/build.gradle'
 s = open(p, encoding='utf-8').read()
 m = re.search(r"localeFilters \+= \[[^\]]*\]", s)
 assert m, 'localeFilters line not found'
-s = s[:m.start()] + "localeFilters += ['en', 'ar']" + s[m.end():]
+s = s[:m.start()] + "localeFilters += ['en']" + s[m.end():]
 open(p, 'w', encoding='utf-8').write(s)
 print('locales set to en + ar')
 PYEOF
@@ -145,6 +150,7 @@ fi
   printf '%s\n' "kotolite $VER-r2 (based on Kototoro $VER, manga-only build)" ""
   printf '%s\n' "What changed in this build:"
   printf '%s\n' "- Tracking sites are gone from the interface: the \"Site accounts and progress sync\" settings entry, its row in the top menu and the screen behind it were removed, and so was the Shikimori tab in search with its Discover-on-Shikimori panel."
+  printf '%s\n' "- English only: every other interface language was dropped, the language picker is gone, and the app comes up in English whatever the phone is set to."
   printf '%s\n' "- Nothing else changed: the reader, search, filters, sources, downloads and the rest of the settings are the same as 2.6.5."
   printf '%s\n' "- Page translation is not in this build: the r2 attempt did not work and was removed."
   printf '%s\n' "- Video and novels are gone at source level: the video player, the novel reader and their settings screens are deleted, along with the video player and OCR dependencies."
