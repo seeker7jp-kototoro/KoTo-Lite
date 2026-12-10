@@ -185,7 +185,7 @@ for old, new in (
     ('''        is org.skepsun.kototoro.cloudstream.model.CloudstreamSource ->
             "cloudstream:${source.pluginPackageName}:${source.pluginFileName}:${source.api.name}:${source.locale}:${source.contentType.name}"
 ''', ''),
-    ('            } else if (source.name.startsWith("CLOUDSTREAM_")) {\n                "Loading Cloudstream source..."\n', '            } else if (false) {\n'),
+    ('            } else if (source.name.startsWith("CLOUDSTREAM_")) {\n                "Loading Cloudstream source..."\n', ''),
 ):
     rep(K + '/core/model/ContentSource.kt', old, new)
 print('done')
@@ -335,7 +335,8 @@ rep(S, '''                observeExternalExtensionChanges(),
             ) { _, _, _ -> Unit }.collect {''',
     '''                observeExternalExtensionChanges(),
             ) { _, _ -> Unit }.collect {''')
-rep(S, '                        "cloudstream=${cloudstreamRuntimeManager.sources.value.size}"\n', '')
+rep(S, '                        "tsundoku=${tsundokuExtensionManager.installedExtensions.value.size} " +\n                        "cloudstream=${cloudstreamRuntimeManager.sources.value.size}"\n',
+    '                        "tsundoku=${tsundokuExtensionManager.installedExtensions.value.size} "\n')
 rep(S, '            cloudstreamRuntimeManager.sources.value.forEach { set.add(it) }\n', '')
 rep(S, '''        val shouldIncludeCloudstream = sourceTypes == null ||
             org.skepsun.kototoro.core.jsonsource.SourceType.CLOUDSTREAM in sourceTypes
@@ -419,3 +420,15 @@ for t in (
     s = '\n'.join(l for l in s.split('\n') if 'cloudstreamRuntimeManager' not in l)
     wr(t, s)
 print('tests patched')
+
+S = K + '/settings/sources/SourceSettingsRoute.kt'
+s = rd(S)
+start = s.index('        if (viewModel.hasCloudstreamPluginSettings) {')
+end = s.index('        }\n', s.index('        }\n', start) + 1) + len('        }\n')
+# walk to the block's closing brace at the same indentation
+lines = s.split('\n')
+i0 = next(i for i, l in enumerate(lines) if 'if (viewModel.hasCloudstreamPluginSettings) {' in l)
+j = next(i for i in range(i0 + 1, len(lines)) if lines[i].strip() == '}' and lines[i].startswith('        }'))
+del lines[i0:j + 2]
+wr(S, '\n'.join(lines))
+print('source settings: plugin settings row removed')
