@@ -252,8 +252,6 @@ if 'spaces' in SECTIONS:
     for f in (
         'settings/compose/SpacesSettingsScreen.kt',
         'settings/compose/SpacesSettingsViewModel.kt',
-        'space/ui/SpaceSwitcher.kt',
-        'space/ui/ViewSpaceSwitcherFab.kt',
         'space/ui/MediaUniverseSheet.kt',
         'space/ui/MediaUniverseViewModel.kt',
     ):
