@@ -105,8 +105,9 @@ if 'community' in SECTIONS:
     rep(p, '''        val sourceScore = remember(communityContent?.hasRating, communityContent?.rating) {
             communityContent?.takeIf { it.hasRating }
                 ?.let { String.format(java.util.Locale.getDefault(), "%.1f", it.rating * 10f) }
-        }''', '''        val sourceScore = remember(mangaDetails?.hasRating, mangaDetails?.rating) {
-            mangaDetails?.takeIf { it.hasRating }
+        }''', '''        val sourceContent = remember(mangaDetails) { mangaDetails?.toContent() }
+        val sourceScore = remember(sourceContent?.hasRating, sourceContent?.rating) {
+            sourceContent?.takeIf { it.hasRating }
                 ?.let { String.format(java.util.Locale.getDefault(), "%.1f", it.rating * 10f) }
         }''')
     rep(p, '        val ratingBringIntoView = remember { BringIntoViewRequester() }\n', '')
