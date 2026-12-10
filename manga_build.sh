@@ -156,7 +156,6 @@ fi
   printf '%s\n' "- Video and novels are gone at source level: the video player, the novel reader and their settings screens are deleted, along with the video player and OCR dependencies."
   printf '%s\n' "- Leftover translation, upscaling and torrent code removed, and the ML Kit OCR model files that no longer had a use."
   printf '%s\n' "- The Notes screen is kept: it is part of the manga library, and only its novel/video rendering was cut."
-  printf '%s\n' "- Interface languages limited to Arabic and English, which removes most of the resources table."
   printf '%s\n' "- The manga reader, downloads, the Discover feed, tracker notifications and the source runtimes (Tachiyomi/Mihon, Cloudstream, TVBox, Legado) are unchanged."
   printf '%s\n' "- Bear icons kept (launcher, download notification, shortcuts)."
   printf '%s\n' "- Same app name, package and signing key as before, so it installs over the existing KoTo Lite."
