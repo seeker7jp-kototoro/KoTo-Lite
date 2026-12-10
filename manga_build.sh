@@ -98,6 +98,11 @@ git commit -q -m "remove tracking surfaces"
 
 ### English only: one language in the APK, no language picker
 python3 lite/english_only.py
+
+### Remove the Cloudstream runtime: it only ever served video sources
+python3 lite/strip_cloudstream.py
+git add -A
+git commit -q -m "remove the cloudstream runtime"
 git add -A
 git commit -q -m "english only"
 
@@ -147,8 +152,9 @@ fi
 
 ### Publish
 {
-  printf '%s\n' "kotolite $VER-r2 (based on Kototoro $VER, manga-only build)" ""
+  printf '%s\n' "kotolite $VER-r3 (based on Kototoro $VER, manga-only build)" ""
   printf '%s\n' "What changed in this build:"
+  printf '%s\n' "- The Cloudstream video engine is gone: its plugin runtime, its host shims and its settings surfaces were removed, together with the NewPipe extractor, Jackson and the Cloudstream plugin repository handling that existed only for it. Video sources were the only thing it served."
   printf '%s\n' "- Tracking sites are gone from the interface: the \"Site accounts and progress sync\" settings entry, its row in the top menu and the screen behind it were removed, and so was the Shikimori tab in search with its Discover-on-Shikimori panel."
   printf '%s\n' "- English only: every other interface language was dropped, the language picker is gone, and the app comes up in English whatever the phone is set to."
   printf '%s\n' "- Nothing else changed: the reader, search, filters, sources, downloads and the rest of the settings are the same as 2.6.5."
@@ -160,7 +166,7 @@ fi
   printf '%s\n' "- Bear icons kept (launcher, download notification, shortcuts)."
   printf '%s\n' "- Same app name, package and signing key as before, so it installs over the existing KoTo Lite."
 } > /tmp/notes.txt
-TAG="kotolite-$VER-r2"
+TAG="kotolite-$VER-r3"
 gh release delete "$TAG" --yes -R "$GITHUB_REPOSITORY" 2>/dev/null || true
 gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" >/dev/null 2>&1 || true
-gh release create -R "$GITHUB_REPOSITORY" "$TAG" "/tmp/kotolite-$VER.apk" --title "kotolite $VER-r2" --notes-file /tmp/notes.txt
+gh release create -R "$GITHUB_REPOSITORY" "$TAG" "/tmp/kotolite-$VER.apk" --title "kotolite $VER-r3" --notes-file /tmp/notes.txt
