@@ -31,12 +31,20 @@ for t in TREES:
 s = rd('settings.gradle')
 start = s.index("include(\n    ':app'")
 end = s.index('// Optional desktop compatibility adapter')
-s = s[:start] + """include(
-    ':app', ':parser-api', ':backdrop', ':reader-core', ':reader-novel', ':core-db', ':core-backup',
-    ':core-domain', ':core-net', ':core-source', ':core-library', ':core-ui', ':core-cloudflare',
-    ':core-local', ':source-legado', ':source-tvbox',
-)
-""" + s[end:]
+mods = [':app', ':parser-api', ':backdrop', ':reader-core', ':reader-novel', ':core-db', ':core-backup',
+        ':core-domain', ':core-net', ':core-source', ':core-library', ':core-ui', ':core-cloudflare',
+        ':core-local', ':source-legado', ':source-tvbox']
+mods = [m for m in mods if os.path.isdir(path(m[1:])) and m != ':cloudstream-shared']
+lines = []
+cur = '    '
+for m in mods:
+    piece = "'%s', " % m
+    if len(cur) + len(piece) > 110:
+        lines.append(cur.rstrip())
+        cur = '    '
+    cur += piece
+lines.append(cur.rstrip().rstrip(','))
+s = s[:start] + 'include(\n' + '\n'.join(lines) + '\n)\n' + s[end:]
 s = re.sub(r"// Optional desktop compatibility adapter.*?if \(withDesktopApp\) include ':desktop-app'\n", '', s, flags=re.S)
 s = re.sub(r"// T0\.3 offline self-built.*?\n}\n", '', s, flags=re.S)
 s = s.replace("include ':ios-shared'\n", '')
