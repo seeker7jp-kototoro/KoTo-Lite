@@ -98,13 +98,13 @@ git commit -q -m "remove tracking surfaces"
 
 ### English only: one language in the APK, no language picker
 python3 lite/english_only.py
+git add -A
+git commit -q -m "english only"
 
 ### Remove the Cloudstream runtime: it only ever served video sources
 python3 lite/strip_cloudstream.py
 git add -A
 git commit -q -m "remove the cloudstream runtime"
-git add -A
-git commit -q -m "english only"
 
 ### Keep only Arabic and English resources
 cat > /tmp/loc.py <<'PYEOF'
