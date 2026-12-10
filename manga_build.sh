@@ -4,7 +4,7 @@ git config user.email build@local
 git config user.name build
 
 ### Move the checked-out upstream tree to the base tag this build targets
-git fetch -q --depth=1 origin tag v2.6.5
+git fetch -q origin tag v2.6.5
 git checkout -q v2.6.5
 
 ### Remember the upstream commit so restore_upstream.py can take files from it
