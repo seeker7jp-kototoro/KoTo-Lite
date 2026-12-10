@@ -71,7 +71,20 @@ wr('app/build.gradle', s)
 # --- proguard: the Cloudstream/NewPipe keeps exist only for the plugin runtime ---
 s = rd('app/proguard-rules.pro')
 lines = s.split('\n')
-out = [l for l in lines if not re.search(r'cloudstream|lagradost|schabi|newpipe', l, re.I)]
+out = []
+in_block = False
+pat = re.compile(r'cloudstream|lagradost|schabi|newpipe|YoutubeStreamExtractor|nanojson|grack|jackson', re.I)
+for l in lines:
+    if in_block:
+        if l.strip() == '}':
+            in_block = False
+        continue
+    if pat.search(l):
+        body = l.split('#')[0]
+        if '{' in body and '}' not in body:
+            in_block = True
+        continue
+    out.append(l)
 wr('app/proguard-rules.pro', '\n'.join(out))
 print('proguard: cloudstream/newpipe keeps dropped')
 
