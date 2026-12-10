@@ -185,8 +185,9 @@ if 'stats' in SECTIONS:
 # ---------------------------------------------------------------- migration
 if 'migration' in SECTIONS:
     print('== migration')
-    rm(APP + '/migration')
-    # migration/domain stays: core-library's SourceLibrary builds on MigrationPlanRules and DuplicateGroupingRules
+    # the migration screens go; the planner underneath stays because the alternatives sheet migrates
+    # a title through MigrateUseCase, and the library builds on the same rules
+    rm(APP + '/migration/ui', APP + '/migration/work')
     p = APP + '/core/nav/AppRouter.kt'
     cut(p, '/** Opens the migration config sheet; starting it launches the migration list. */', 'startActivity(org.skepsun.kototoro.migration.ui.sources.MigrationSourcesActivity::class.java)')
     rep(p, '''                } else {
@@ -317,6 +318,7 @@ if 'sync' in SECTIONS:
     rep_all(p, 'sourceStateModifiedStore.withLocalChanges(db, nativeSources.toSet()) {', 'run {')
     p = APP + '/core/BaseApp.kt'
     rep(p, '        fun settingsSyncStore(): org.skepsun.kototoro.sync.google.domain.SettingsSyncStore\n\n', '')
+    rep(p, '        entryPoint.settingsSyncStore()\n', '')
     rep(p, '        fun sourceStateModifiedStore(): org.skepsun.kototoro.sync.google.domain.SourceStateModifiedStore\n', '')
     p = APP + '/core/AppModule.kt'
     rep(p, 'import org.skepsun.kototoro.sync.domain.SyncController\n', '')
@@ -365,6 +367,9 @@ if 'sync' in SECTIONS:
     rep(p, '    private val googleDriveSyncScheduler: GoogleDriveSyncWorker.Scheduler,\n', '')
     p = APP + '/backups/data/BackupRepository.kt'
     rep(p, '    private val sourceStateModifiedStore: org.skepsun.kototoro.sync.google.domain.SourceStateModifiedStore,\n', '')
+    rep(p, 'sourceStateModifiedStore.withLocalChanges(database, block = restoreBatch)', 'restoreBatch()')
+    p = APP + '/backups/domain/AppBackupAgent.kt'
+    drop_lines(p, r'sourceStateModifiedStore = entryPoint\.sourceStateModifiedStore\(\),')
     # the Drive sync settings screen
     rm(APP + '/settings/SyncSettingsRoute.kt', APP + '/settings/compose/SyncSettingsScreen.kt')
     p = APP + '/settings/SettingsActivity.kt'
@@ -413,7 +418,66 @@ if 'sync' in SECTIONS:
         }
 ''', '')
     s = rd(MANIFEST)
-    s = re.sub(r'\n\t\t<(activity|service|provider)[^>]*?org\.skepsun\.kototoro\.sync\.[^>]*?(/>|</(activity|service|provider)>)', '', s, flags=re.S)
+    blocks = [
+        '''\t\t<service
+\t\t\tandroid:name="org.skepsun.kototoro.sync.ui.SyncAuthenticatorService"
+\t\t\tandroid:exported="true"
+\t\t\ttools:ignore="ExportedService">
+\t\t\t<intent-filter>
+\t\t\t\t<action android:name="android.accounts.AccountAuthenticator" />
+\t\t\t</intent-filter>
+\t\t\t<meta-data
+\t\t\t\tandroid:name="android.accounts.AccountAuthenticator"
+\t\t\t\tandroid:resource="@xml/authenticator_sync" />
+\t\t</service>
+''',
+        '''\t\t<service
+\t\t\tandroid:name="org.skepsun.kototoro.sync.ui.favourites.FavouritesSyncService"
+\t\t\tandroid:exported="false"
+\t\t\tandroid:label="@string/favourites">
+\t\t\t<intent-filter>
+\t\t\t\t<action android:name="android.content.SyncAdapter" />
+\t\t\t</intent-filter>
+\t\t\t<meta-data
+\t\t\t\tandroid:name="android.content.SyncAdapter"
+\t\t\t\tandroid:resource="@xml/sync_favourites" />
+\t\t</service>
+''',
+        '''\t\t<service
+\t\t\tandroid:name="org.skepsun.kototoro.sync.ui.history.HistorySyncService"
+\t\t\tandroid:exported="false"
+\t\t\tandroid:label="@string/history">
+\t\t\t<intent-filter>
+\t\t\t\t<action android:name="android.content.SyncAdapter" />
+\t\t\t</intent-filter>
+\t\t\t<meta-data
+\t\t\t\tandroid:name="android.content.SyncAdapter"
+\t\t\t\tandroid:resource="@xml/sync_history" />
+\t\t</service>
+''',
+        '''\t\t<activity
+\t\t\tandroid:name="org.skepsun.kototoro.sync.ui.SyncAuthActivity"
+\t\t\tandroid:exported="true"
+\t\t\tandroid:label="@string/sync" />
+''',
+        '''\t\t<provider
+\t\t\tandroid:name="org.skepsun.kototoro.sync.ui.favourites.FavouritesSyncProvider"
+\t\t\tandroid:authorities="@string/sync_authority_favourites"
+\t\t\tandroid:exported="false"
+\t\t\tandroid:label="@string/favourites"
+\t\t\tandroid:syncable="true" />
+''',
+        '''\t\t<provider
+\t\t\tandroid:name="org.skepsun.kototoro.sync.ui.history.HistorySyncProvider"
+\t\t\tandroid:authorities="@string/sync_authority_history"
+\t\t\tandroid:exported="false"
+\t\t\tandroid:label="@string/history"
+\t\t\tandroid:syncable="true" />
+''',
+    ]
+    for b in blocks:
+        assert b in s, 'manifest block not found: %r' % b[:60]
+        s = s.replace(b, '')
     wr(MANIFEST, s)
 
 # versionCode 1289 (r3) -> 1290
