@@ -1,0 +1,119 @@
+package org.skepsun.kototoro.reader.mangatranslate
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
+
+/**
+ * Disk cache for translated pages: the rendered page (overlay baked in) plus the blocks, so a
+ * page he already read opens translated with no network at all. Lives in filesDir, not cacheDir,
+ * because the system may wipe cacheDir under storage pressure.
+ */
+class TranslateCache(context: Context) {
+
+    private val root = File(context.applicationContext.filesDir, "manga-translate")
+
+    fun key(pageId: Long, overlay: Boolean): String {
+        val raw = "$VERSION|$pageId|${TranslateSettings.SOURCE_LANGUAGE}|${TranslateSettings.TARGET_LANGUAGE}|$overlay"
+        val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray())
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    fun read(key: String): Pair<List<TranslateBlock>, Uri>? {
+        val json = File(root, "$key.json")
+        val jpg = File(root, "$key.jpg")
+        if (!json.isFile || !jpg.isFile) return null
+        return try {
+            val blocks = decode(json.readText())
+            val now = System.currentTimeMillis()
+            json.setLastModified(now)
+            jpg.setLastModified(now)
+            blocks to Uri.fromFile(jpg)
+        } catch (e: Exception) {
+            json.delete()
+            jpg.delete()
+            null
+        }
+    }
+
+    fun write(key: String, blocks: List<TranslateBlock>, bitmap: Bitmap): Uri {
+        root.mkdirs()
+        val jpg = File(root, "$key.jpg")
+        val json = File(root, "$key.json")
+        val jpgPart = File(root, "$key.jpg.part")
+        FileOutputStream(jpgPart).use { out -> bitmap.compress(Bitmap.CompressFormat.JPEG, 88, out) }
+        jpgPart.renameTo(jpg)
+        val jsonPart = File(root, "$key.json.part")
+        jsonPart.writeText(encode(blocks))
+        jsonPart.renameTo(json)
+        trim()
+        return Uri.fromFile(jpg)
+    }
+
+    fun sizeBytes(): Long = root.listFiles()?.sumOf { it.length() } ?: 0L
+
+    fun clear() {
+        root.deleteRecursively()
+    }
+
+    private fun trim() {
+        val files = root.listFiles()?.filter { it.isFile } ?: return
+        var total = files.sumOf { it.length() }
+        if (total <= MAX_BYTES) return
+        val groups = files.groupBy { it.name.substringBefore('.') }
+        val oldestFirst = groups.values.sortedBy { group -> group.maxOfOrNull { it.lastModified() } ?: 0L }
+        for (group in oldestFirst) {
+            if (total <= MAX_BYTES) break
+            for (file in group) {
+                total -= file.length()
+                file.delete()
+            }
+        }
+    }
+
+    private fun encode(blocks: List<TranslateBlock>): String {
+        val arr = JSONArray()
+        for (b in blocks) {
+            arr.put(
+                JSONObject()
+                    .put("o", b.original)
+                    .put("t", b.translated)
+                    .put("l", b.left.toDouble())
+                    .put("u", b.top.toDouble())
+                    .put("r", b.right.toDouble())
+                    .put("d", b.bottom.toDouble()),
+            )
+        }
+        return JSONObject().put("v", VERSION).put("blocks", arr).toString()
+    }
+
+    private fun decode(text: String): List<TranslateBlock> {
+        val rootObj = JSONObject(text)
+        val arr = rootObj.optJSONArray("blocks") ?: JSONArray(text)
+        val out = ArrayList<TranslateBlock>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val translated = o.optString("t", "")
+            if (translated.isBlank()) continue
+            out += TranslateBlock(
+                original = o.optString("o", ""),
+                translated = translated,
+                left = o.optDouble("l").toFloat(),
+                top = o.optDouble("u").toFloat(),
+                right = o.optDouble("r").toFloat(),
+                bottom = o.optDouble("d").toFloat(),
+            )
+        }
+        return out
+    }
+
+    private companion object {
+        const val VERSION = 1
+        const val MAX_BYTES = 150L * 1024L * 1024L
+    }
+}
