@@ -41,27 +41,7 @@ def rep(path, old, new, count=1):
     write(path, text.replace(old, new))
 
 
-# 1. the render step reports what it produced: size and how many bubble centers changed
-rep(VM,
-    '                    val rendered = TranslateRenderer.render(bitmap, blocks, overlay)\n'
-    '                    if (rendered !== bitmap) bitmap.recycle()\n',
-    '                    val rendered = TranslateRenderer.render(bitmap, blocks, overlay)\n'
-    '                    val changed = runCatching {\n'
-    '                        var painted = 0\n'
-    '                        for (block in blocks) {\n'
-    '                            val cx = (((block.left + block.right) / 2f) * rendered.width)\n'
-    '                                .toInt().coerceIn(0, rendered.width - 1)\n'
-    '                            val cy = (((block.top + block.bottom) / 2f) * rendered.height)\n'
-    '                                .toInt().coerceIn(0, rendered.height - 1)\n'
-    '                            if (rendered.getPixel(cx, cy) != bitmap.getPixel(cx, cy)) painted++\n'
-    '                        }\n'
-    '                        painted\n'
-    '                    }.getOrDefault(-1)\n'
-    '                    TranslateStore.record(\n'
-    '                        "render page=${page.id} ${rendered.width}x${rendered.height} " +\n'
-    '                            "changed=$changed/${blocks.size}",\n'
-    '                    )\n'
-    '                    if (rendered !== bitmap) bitmap.recycle()\n')
+# 1. (the render measurement moved into TranslateRunner in r10)
 
 # 2. the reader reports whether it drew the translated uri, and any load error for it
 rep(PAGE,
