@@ -33,7 +33,7 @@ class TranslateViewModel @Inject constructor(
     private val pageLoader: PageLoader,
 ) : ViewModel() {
 
-    private val engine = GoogleLensEngine()
+    private val engine = PageTranslationEngine(MlKitOcrEngine())
     private val cache = TranslateCache(context)
     private val states = ConcurrentHashMap<Long, MutableStateFlow<TranslateState>>()
     private val jobs = ConcurrentHashMap<Long, Job>()

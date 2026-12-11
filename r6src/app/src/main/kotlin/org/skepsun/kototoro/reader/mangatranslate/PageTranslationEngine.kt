@@ -9,20 +9,19 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
-import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
 import kotlin.math.ceil
 
 /**
- * The keyless engine: Lens finds the bubbles on a page, Google Translate turns each one into
- * Arabic. Pure HTTP, no models, no key, no account.
+ * Turns one page into translated bubbles: split tall webtoon strips into legible tiles, read each
+ * tile with the configured [OcrEngine], then translate the bubbles through the keyless endpoint.
  */
-class GoogleLensEngine {
+class PageTranslationEngine(private val ocr: OcrEngine) {
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(90, TimeUnit.SECONDS)
-        .callTimeout(150, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .callTimeout(90, TimeUnit.SECONDS)
         .build()
 
     private val translateSemaphore = Semaphore(TRANSLATE_CONCURRENCY)
@@ -35,27 +34,23 @@ class GoogleLensEngine {
             var anySucceeded = false
             for (tile in tiles) {
                 var region: Bitmap? = null
-                var scaled: Bitmap? = null
                 try {
                     region = if (tile.y0 == 0 && tile.y1 == bitmap.height) {
                         bitmap
                     } else {
                         Bitmap.createBitmap(bitmap, 0, tile.y0, bitmap.width, tile.y1 - tile.y0)
                     }
-                    scaled = scaleDown(region)
-                    val jpeg = toJpeg(scaled)
-                    val blocks = LensClient.ocr(client, jpeg, scaled.width, scaled.height, source)
+                    val blocks = ocr.read(region, source)
                     collected.addAll(mapToPage(blocks, tile, bitmap.height))
                     anySucceeded = true
                 } catch (e: Exception) {
                     lastError = e
                 } finally {
-                    if (scaled != null && scaled !== region) scaled.recycle()
                     if (region != null && region !== bitmap) region.recycle()
                 }
             }
             if (!anySucceeded) {
-                throw lastError ?: IllegalStateException("Lens found no text")
+                throw lastError ?: IllegalStateException("could not read this page")
             }
             val blocks = collected.filter { it.original.isNotBlank() }
             if (blocks.isEmpty()) return@withContext emptyList()
@@ -97,19 +92,6 @@ class GoogleLensEngine {
             val y1 = if (i == count - 1) height else ((i + 1) * step + overlap).coerceAtMost(height)
             Tile(y0, y1)
         }
-    }
-
-    private fun scaleDown(source: Bitmap): Bitmap {
-        if (source.width <= TARGET_WIDTH) return source
-        val ratio = TARGET_WIDTH.toFloat() / source.width
-        val height = (source.height * ratio).toInt().coerceAtLeast(1)
-        return Bitmap.createScaledBitmap(source, TARGET_WIDTH, height, true)
-    }
-
-    private fun toJpeg(bitmap: Bitmap): ByteArray {
-        val out = ByteArrayOutputStream()
-        bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
-        return out.toByteArray()
     }
 
     private fun mapToPage(blocks: List<TranslateBlock>, tile: Tile, pageHeight: Int): List<TranslateBlock> {

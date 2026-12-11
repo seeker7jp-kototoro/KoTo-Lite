@@ -166,7 +166,13 @@ rep(MANIFEST, '\t\t<activity\n\t\t\tandroid:name="org.skepsun.kototoro.reader.ui
     '\t\t<activity\n'
     '\t\t\tandroid:name="org.skepsun.kototoro.reader.ui.ReaderActivity"\n')
 
-# 6. versionCode 1291 (r5) -> 1292
+# 6. ML Kit text recognition, unbundled: the model comes through Play Services, so the APK grows
+# by well under a megabyte instead of the eleven the bundled pipeline costs
+rep(GRADLE, '\timplementation libs.okhttp\n',
+    '\timplementation libs.okhttp\n'
+    '\timplementation "com.google.android.gms:play-services-mlkit-text-recognition:19.0.2"\n')
+
+# 7. versionCode 1291 (r5) -> 1292
 rep(GRADLE, '\t\tversionCode = 1291', '\t\tversionCode = 1292')
 
 print('r6: translation wired in, versionCode 1292')
