@@ -127,6 +127,11 @@ python3 lite/r6_translation.py
 git add -A
 git commit -q -m "add english to arabic page translation"
 
+### r7: the translation settings entry is reachable while translation is still off
+python3 lite/r7_translation_entry.py
+git add -A
+git commit -q -m "always show the translation entry in the reader"
+
 ### Keep only Arabic and English resources
 cat > /tmp/loc.py <<'PYEOF'
 import re
@@ -177,8 +182,10 @@ fi
 
 ### Publish
 {
-  printf '%s\n' "kotolite $VER-r6 (based on Kototoro $VER, manga-only build)" ""
+  printf '%s\n' "kotolite $VER-r7 (based on Kototoro $VER, manga-only build)" ""
   printf '%s\n' "What changed in this build:"
+  printf '%s\n' "- Translation now has an entry you can reach with translation switched off: reader options sheet, the gear top right, Reader settings, then the Manga translation row."
+  printf '%s\n' "- The translate button in the reader is always visible now, and tapping it while translation is off opens its settings instead of doing nothing."
   printf '%s\n' "- Page translation is in this build: English to Arabic, and it is off until you turn it on."
   printf '%s\n' "- The text on each page is read on the phone itself with ML Kit. Only the text is sent for translation, never the page images."
   printf '%s\n' "- Translation uses the free keyless Google Translate endpoint, with two fallbacks behind it, so one endpoint failing does not stop it."
@@ -211,12 +218,12 @@ fi
   printf '%s\n' "- The Spaces settings entry is gone, with its screen and the switcher UI that only configured it. Manga is the only space left in the build, so the library, search and the reader behave as before."
   printf '%s\n' "- Everything else is as in r4."
 } > /tmp/notes.txt
-TAG="kotolite-$VER-r6"
+TAG="kotolite-$VER-r7"
 gh release delete "$TAG" --yes -R "$GITHUB_REPOSITORY" 2>/dev/null || true
 gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" >/dev/null 2>&1 || true
 ok=0
 for i in 1 2 3 4 5; do
-  if gh release create -R "$GITHUB_REPOSITORY" "$TAG" "/tmp/kotolite-$VER.apk" --title "kotolite $VER-r6" --notes-file /tmp/notes.txt; then ok=1; break; fi
+  if gh release create -R "$GITHUB_REPOSITORY" "$TAG" "/tmp/kotolite-$VER.apk" --title "kotolite $VER-r7" --notes-file /tmp/notes.txt; then ok=1; break; fi
   echo "release create attempt $i failed, retrying in 20s"
   sleep 20
 done
