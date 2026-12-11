@@ -139,6 +139,12 @@ python3 lite/r8_translation_fix.py
 git add -A
 git commit -q -m "show the translated page in the reader"
 
+### r9: a new uri gets a new image subtree, and the trail reports the rendered pixels and whether
+### the reader drew the translated uri
+python3 lite/r9_translation_fix.py
+git add -A
+git commit -q -m "re-key the page image on the translated uri"
+
 ### Keep only Arabic and English resources
 cat > /tmp/loc.py <<'PYEOF'
 import re
