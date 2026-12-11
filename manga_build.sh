@@ -145,6 +145,12 @@ python3 lite/r9_translation_fix.py
 git add -A
 git commit -q -m "re-key the page image on the translated uri"
 
+### r10: the translated page is served by the shared image pipeline, so every renderer draws it,
+### and the trail names the renderer that is on screen
+python3 lite/r10_translation_fix.py
+git add -A
+git commit -q -m "serve the translated page from the image pipeline"
+
 ### Keep only Arabic and English resources
 cat > /tmp/loc.py <<'PYEOF'
 import re

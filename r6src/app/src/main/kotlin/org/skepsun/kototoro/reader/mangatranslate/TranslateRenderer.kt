@@ -45,20 +45,33 @@ object TranslateRenderer {
             typeface = Typeface.DEFAULT
             textAlign = Paint.Align.CENTER
         }
+        val available = width.toInt().coerceAtLeast(1)
+        var fitted: StaticLayout? = null
         var size = min(height * 0.6f, 42f)
-        while (size >= 7f) {
+        while (size >= MIN_TEXT_SIZE) {
             paint.textSize = size
-            val layout = buildLayout(text, paint, width.toInt().coerceAtLeast(1))
-            if (layout.height <= height) {
-                canvas.save()
-                canvas.translate(left, top + (height - layout.height) / 2f)
-                layout.draw(canvas)
-                canvas.restore()
-                return
+            val candidate = buildLayout(text, paint, available)
+            if (candidate.height <= height) {
+                fitted = candidate
+                break
             }
-            size -= 1.5f
+            size -= 1f
         }
+        // A long translation in a small bubble still has to be readable: fall back to the smallest
+        // size and clip it to the bubble instead of leaving the box empty.
+        val clipped = fitted == null
+        val layout = fitted ?: run {
+            paint.textSize = MIN_TEXT_SIZE
+            buildLayout(text, paint, available)
+        }
+        canvas.save()
+        canvas.clipRect(left, top, left + width, top + height)
+        canvas.translate(left, top + if (clipped) 0f else (height - layout.height) / 2f)
+        layout.draw(canvas)
+        canvas.restore()
     }
+
+    private const val MIN_TEXT_SIZE = 7f
 
     private fun buildLayout(text: String, paint: TextPaint, width: Int): StaticLayout =
         StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
