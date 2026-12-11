@@ -42,7 +42,9 @@ class TranslateViewModel @Inject constructor(
     @Volatile
     private var autoPaused = false
 
-    fun stateFor(pageId: Long): StateFlow<TranslateState> =
+    fun stateFor(pageId: Long): StateFlow<TranslateState> = mutableState(pageId)
+
+    private fun mutableState(pageId: Long): MutableStateFlow<TranslateState> =
         states.getOrPut(pageId) { MutableStateFlow(TranslateState.Idle) }
 
     fun isEnabled(): Boolean = TranslateSettings.isEnabled(context)
@@ -51,7 +53,7 @@ class TranslateViewModel @Inject constructor(
 
     fun request(page: ContentPage, force: Boolean = false) {
         if (!TranslateSettings.isEnabled(context)) return
-        val state = stateFor(page.id)
+        val state = mutableState(page.id)
         val current = state.value
         if (!force && (current is TranslateState.Loading || current is TranslateState.Done)) return
         if (jobs[page.id]?.isActive == true) return

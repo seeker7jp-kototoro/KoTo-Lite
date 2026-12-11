@@ -33,20 +33,21 @@ class PageTranslationEngine(private val ocr: OcrEngine) {
             var lastError: Throwable? = null
             var anySucceeded = false
             for (tile in tiles) {
-                var region: Bitmap? = null
+                val fullPage = tile.y0 == 0 && tile.y1 == bitmap.height
+                val region = try {
+                    if (fullPage) bitmap else Bitmap.createBitmap(bitmap, 0, tile.y0, bitmap.width, tile.y1 - tile.y0)
+                } catch (e: Exception) {
+                    lastError = e
+                    continue
+                }
                 try {
-                    region = if (tile.y0 == 0 && tile.y1 == bitmap.height) {
-                        bitmap
-                    } else {
-                        Bitmap.createBitmap(bitmap, 0, tile.y0, bitmap.width, tile.y1 - tile.y0)
-                    }
                     val blocks = ocr.read(region, source)
                     collected.addAll(mapToPage(blocks, tile, bitmap.height))
                     anySucceeded = true
                 } catch (e: Exception) {
                     lastError = e
                 } finally {
-                    if (region != null && region !== bitmap) region.recycle()
+                    if (region !== bitmap) region.recycle()
                 }
             }
             if (!anySucceeded) {

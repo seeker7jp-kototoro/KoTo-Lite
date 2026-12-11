@@ -62,7 +62,7 @@ rep(PAGE, 'import androidx.compose.runtime.Composable\n',
     'import org.skepsun.kototoro.reader.mangatranslate.TranslateViewModel\n')
 
 page_body = '''    val translateViewModel: TranslateViewModel = hiltViewModel()
-    val translateState = translateViewModel.stateFor(page.id).collectAsState()
+    val translateState = translateViewModel.stateFor(page.id).collectAsStateWithLifecycle()
     val translatedPageUri = (translateState.value as? TranslateState.Done)?.imageUri
     LaunchedEffect(page.id, isPageVisible) {
         if (isPageVisible && !page.isChapterBreak && translateViewModel.isEnabled() && translateViewModel.isAuto()) {
