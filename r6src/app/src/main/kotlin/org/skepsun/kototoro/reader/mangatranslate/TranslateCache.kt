@@ -18,6 +18,17 @@ class TranslateCache(context: Context) {
 
     private val root = File(context.applicationContext.filesDir, "manga-translate")
 
+    init {
+        // A layout change in the renderer makes every stored page stale: drop them once per version.
+        val marker = File(root, ".version")
+        val stored = runCatching { marker.readText().trim().toInt() }.getOrNull()
+        if (stored != VERSION) {
+            root.deleteRecursively()
+            root.mkdirs()
+            runCatching { marker.writeText(VERSION.toString()) }
+        }
+    }
+
     fun key(pageId: Long, overlay: Boolean): String {
         val raw = "$VERSION|$pageId|${TranslateSettings.SOURCE_LANGUAGE}|${TranslateSettings.TARGET_LANGUAGE}|$overlay"
         val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray())
@@ -62,7 +73,7 @@ class TranslateCache(context: Context) {
     }
 
     private fun trim() {
-        val files = root.listFiles()?.filter { it.isFile } ?: return
+        val files = root.listFiles()?.filter { it.isFile && !it.name.startsWith(".") } ?: return
         var total = files.sumOf { it.length() }
         if (total <= MAX_BYTES) return
         val groups = files.groupBy { it.name.substringBefore('.') }
@@ -113,7 +124,7 @@ class TranslateCache(context: Context) {
     }
 
     private companion object {
-        const val VERSION = 1
+        const val VERSION = 2
         const val MAX_BYTES = 150L * 1024L * 1024L
     }
 }

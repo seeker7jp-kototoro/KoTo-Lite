@@ -156,6 +156,11 @@ python3 lite/r11_translation_fix.py
 git add -A
 git commit -q -m "fit the arabic inside the bubble"
 
+### r12: one paragraph per bubble, translated as one string
+python3 lite/r12_translation_fix.py
+git add -A
+git commit -q -m "translate each bubble as one sentence"
+
 ### Keep only Arabic and English resources
 cat > /tmp/loc.py <<'PYEOF'
 import re
