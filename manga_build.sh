@@ -121,6 +121,12 @@ python3 lite/strip_r5.py
 git add -A
 git commit -q -m "remove the discovery feed and the spaces settings"
 
+### r6: English to Arabic page translation. On-device ML Kit OCR, keyless Google Translate
+### with two fallbacks, disk cache, prefetch ahead. Off until it is switched on.
+python3 lite/r6_translation.py
+git add -A
+git commit -q -m "add english to arabic page translation"
+
 ### Keep only Arabic and English resources
 cat > /tmp/loc.py <<'PYEOF'
 import re
@@ -171,8 +177,15 @@ fi
 
 ### Publish
 {
-  printf '%s\n' "kotolite $VER-r5 (based on Kototoro $VER, manga-only build)" ""
+  printf '%s\n' "kotolite $VER-r6 (based on Kototoro $VER, manga-only build)" ""
   printf '%s\n' "What changed in this build:"
+  printf '%s\n' "- Page translation is in this build: English to Arabic, and it is off until you turn it on."
+  printf '%s\n' "- The text on each page is read on the phone itself with ML Kit. Only the text is sent for translation, never the page images."
+  printf '%s\n' "- Translation uses the free keyless Google Translate endpoint, with two fallbacks behind it, so one endpoint failing does not stop it."
+  printf '%s\n' "- A translated page is saved on the phone, so it opens instantly next time, and the next two pages are translated ahead of you while you read."
+  printf '%s\n' "- No key, no account and no payment: it works as soon as you switch it on."
+  printf '%s\n' "- Everything else is as in r5."
+  printf '%s\n' ""
   printf '%s\n' "- The Cloudstream video engine is gone: its plugin runtime, its host shims and its settings surfaces were removed, together with the NewPipe extractor, Jackson and the Cloudstream plugin repository handling that existed only for it. Video sources were the only thing it served."
   printf '%s\n' "- Tracking sites are gone from the interface: the \"Site accounts and progress sync\" settings entry, its row in the top menu and the screen behind it were removed, and so was the Shikimori tab in search with its Discover-on-Shikimori panel."
   printf '%s\n' "- English only: every other interface language was dropped, the language picker is gone, and the app comes up in English whatever the phone is set to."
@@ -198,12 +211,12 @@ fi
   printf '%s\n' "- The Spaces settings entry is gone, with its screen and the switcher UI that only configured it. Manga is the only space left in the build, so the library, search and the reader behave as before."
   printf '%s\n' "- Everything else is as in r4."
 } > /tmp/notes.txt
-TAG="kotolite-$VER-r5"
+TAG="kotolite-$VER-r6"
 gh release delete "$TAG" --yes -R "$GITHUB_REPOSITORY" 2>/dev/null || true
 gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" >/dev/null 2>&1 || true
 ok=0
 for i in 1 2 3 4 5; do
-  if gh release create -R "$GITHUB_REPOSITORY" "$TAG" "/tmp/kotolite-$VER.apk" --title "kotolite $VER-r5" --notes-file /tmp/notes.txt; then ok=1; break; fi
+  if gh release create -R "$GITHUB_REPOSITORY" "$TAG" "/tmp/kotolite-$VER.apk" --title "kotolite $VER-r6" --notes-file /tmp/notes.txt; then ok=1; break; fi
   echo "release create attempt $i failed, retrying in 20s"
   sleep 20
 done
