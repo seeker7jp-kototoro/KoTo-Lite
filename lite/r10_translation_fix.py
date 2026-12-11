@@ -121,7 +121,7 @@ rep(ROOT,
     'org.skepsun.kototoro.reader.mangatranslate.TranslateSettings.isEnabled(context)\n',
     '    val translationActive = '
     'org.skepsun.kototoro.reader.mangatranslate.TranslateSettings.isEnabled(context)\n'
-    '    LaunchedEffect(layoutMode, mode, isDoublePage, translationActive) {\n'
+    '    androidx.compose.runtime.LaunchedEffect(layoutMode, mode, isDoublePage, translationActive) {\n'
     '        org.skepsun.kototoro.reader.mangatranslate.TranslateStore.record(\n'
     '            "root layout=$layoutMode saved=$mode double=$isDoublePage trans=$translationActive " +\n'
     '                "sceneWebtoon=${readerSettings.isExperimentalSceneReaderEnabled} " +\n'

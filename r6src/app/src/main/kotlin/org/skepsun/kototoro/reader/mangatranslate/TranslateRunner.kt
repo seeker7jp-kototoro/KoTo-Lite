@@ -138,7 +138,7 @@ object TranslateRunner {
         var i = index + 1
         while (i < pages.size && added < count) {
             val next = pages[i]
-            if (!next.isChapterBreak && next.chapterId == current.chapterId) {
+            if (!next.isChapterBreak) {
                 submit(context, loader, next.toContentPage())
                 added++
             }
