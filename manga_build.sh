@@ -151,6 +151,11 @@ python3 lite/r10_translation_fix.py
 git add -A
 git commit -q -m "serve the translated page from the image pipeline"
 
+### r11: the Arabic sits inside the bubble: opaque patch, centred text, largest fitting size
+python3 lite/r11_translation_fix.py
+git add -A
+git commit -q -m "fit the arabic inside the bubble"
+
 ### Keep only Arabic and English resources
 cat > /tmp/loc.py <<'PYEOF'
 import re

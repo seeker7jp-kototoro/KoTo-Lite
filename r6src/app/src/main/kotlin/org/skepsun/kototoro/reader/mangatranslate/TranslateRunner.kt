@@ -17,6 +17,7 @@ import org.skepsun.kototoro.parsers.model.ContentPage
 import org.skepsun.kototoro.reader.domain.PageLoader
 import org.skepsun.kototoro.reader.ui.pager.ReaderPage
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.roundToInt
 
 /**
  * Runs the page translations. It lives outside any view model and outside any composable, so a
@@ -103,11 +104,12 @@ object TranslateRunner {
                         bitmap.recycle()
                         throw IllegalStateException("no text found on this page")
                     }
-                    val rendered = TranslateRenderer.render(bitmap, blocks, overlay)
-                    val painted = countPaintedBlocks(bitmap, rendered, blocks)
+                    val (rendered, report) = TranslateRenderer.render(bitmap, blocks, overlay)
                     TranslateStore.record(
-                        "render page=${page.id} ${rendered.width}x${rendered.height} " +
-                            "painted=$painted/${blocks.size}",
+                        "render page=${page.id} ${report.pageWidth}x${report.pageHeight} " +
+                            "drawn=${report.drawn}/${report.total} " +
+                            "size=${report.lastTextSize.roundToInt()} " +
+                            "rect=${report.lastLeft},${report.lastTop},${report.lastRight},${report.lastBottom}",
                     )
                     if (rendered !== bitmap) bitmap.recycle()
                     val uri = store.write(key, blocks, rendered)
@@ -158,34 +160,6 @@ object TranslateRunner {
     }
 
     fun cacheSize(context: Context): Long = cache(context).sizeBytes()
-
-    /** How many bubbles ended up different from the source page, sampled over each bubble. */
-    private fun countPaintedBlocks(source: Bitmap, rendered: Bitmap, blocks: List<TranslateBlock>): Int {
-        if (rendered === source) return 0
-        return runCatching {
-            var painted = 0
-            for (block in blocks) {
-                val left = (block.left * rendered.width).toInt().coerceIn(0, rendered.width - 1)
-                val right = (block.right * rendered.width).toInt().coerceIn(0, rendered.width - 1)
-                val top = (block.top * rendered.height).toInt().coerceIn(0, rendered.height - 1)
-                val bottom = (block.bottom * rendered.height).toInt().coerceIn(0, rendered.height - 1)
-                var differs = false
-                for (fx in 1..3) {
-                    for (fy in 1..3) {
-                        val x = left + (right - left) * fx / 4
-                        val y = top + (bottom - top) * fy / 4
-                        if (rendered.getPixel(x, y) != source.getPixel(x, y)) {
-                            differs = true
-                            break
-                        }
-                    }
-                    if (differs) break
-                }
-                if (differs) painted++
-            }
-            painted
-        }.getOrDefault(-1)
-    }
 
     private suspend fun loadBitmap(context: Context, loader: PageLoader, page: ContentPage): Bitmap? =
         withContext(Dispatchers.IO) {
