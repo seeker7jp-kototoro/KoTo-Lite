@@ -70,7 +70,7 @@ rep(PAGE,
     '    LaunchedEffect(page.id, translatedPageUri) {\n'
     '        org.skepsun.kototoro.reader.mangatranslate.TranslateStore.record(\n'
     '            "draw page=${page.id} " + if (translatedPageUri != null) "trans" else "orig" +\n'
-    '                " state=${translateState.value.label()}",\n'
+    '                " state=${translateState.value::class.simpleName}",\n'
     '        )\n'
     '    }\n')
 
