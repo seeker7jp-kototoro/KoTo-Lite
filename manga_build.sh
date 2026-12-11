@@ -132,6 +132,13 @@ python3 lite/r7_translation_entry.py
 git add -A
 git commit -q -m "always show the translation entry in the reader"
 
+### r8: the translated page reaches the reader (shared state store, cache hydration), the engine
+### description tells the truth about on-device OCR, and the settings screen carries a short
+### diagnostic trail of the last pages
+python3 lite/r8_translation_fix.py
+git add -A
+git commit -q -m "show the translated page in the reader"
+
 ### Keep only Arabic and English resources
 cat > /tmp/loc.py <<'PYEOF'
 import re

@@ -35,17 +35,24 @@ class TranslateViewModel @Inject constructor(
 
     private val engine = PageTranslationEngine(MlKitOcrEngine())
     private val cache = TranslateCache(context)
-    private val states = ConcurrentHashMap<Long, MutableStateFlow<TranslateState>>()
     private val jobs = ConcurrentHashMap<Long, Job>()
     private val semaphore = Semaphore(2)
 
     @Volatile
     private var autoPaused = false
 
-    fun stateFor(pageId: Long): StateFlow<TranslateState> = mutableState(pageId)
+    fun stateFor(pageId: Long): StateFlow<TranslateState> = TranslateStore.flow(pageId)
 
-    private fun mutableState(pageId: Long): MutableStateFlow<TranslateState> =
-        states.getOrPut(pageId) { MutableStateFlow(TranslateState.Idle) }
+    /** Show a page that is already translated on disk without any network. */
+    fun hydrate(page: ContentPage) {
+        if (!TranslateSettings.isEnabled(context)) return
+        if (TranslateStore.mutable(page.id).value is TranslateState.Done) return
+        val overlay = TranslateSettings.isOverlayBackground(context)
+        val key = cache.key(page.id, overlay)
+        val hit = cache.read(key) ?: return
+        TranslateStore.set(page.id, TranslateState.Done(hit.first, hit.second))
+        TranslateStore.record("cache hit page=${page.id}")
+    }
 
     fun isEnabled(): Boolean = TranslateSettings.isEnabled(context)
 
@@ -53,11 +60,12 @@ class TranslateViewModel @Inject constructor(
 
     fun request(page: ContentPage, force: Boolean = false) {
         if (!TranslateSettings.isEnabled(context)) return
-        val state = mutableState(page.id)
+        val state = TranslateStore.mutable(page.id)
         val current = state.value
         if (!force && (current is TranslateState.Loading || current is TranslateState.Done)) return
         if (jobs[page.id]?.isActive == true) return
         state.value = TranslateState.Loading
+        TranslateStore.record("request page=${page.id} force=$force")
         val job = viewModelScope.launch {
             try {
                 semaphore.withPermit {
@@ -67,6 +75,7 @@ class TranslateViewModel @Inject constructor(
                         val hit = cache.read(key)
                         if (hit != null) {
                             state.value = TranslateState.Done(hit.first, hit.second)
+                            TranslateStore.record("cache hit page=${page.id}")
                             return@withPermit
                         }
                     }
@@ -91,11 +100,13 @@ class TranslateViewModel @Inject constructor(
                     val uri = cache.write(key, blocks, rendered)
                     rendered.recycle()
                     state.value = TranslateState.Done(blocks, uri)
+                    TranslateStore.record("done page=${page.id} blocks=${blocks.size}")
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 state.value = TranslateState.Failed(e.message ?: "translation failed")
+                TranslateStore.record("failed page=${page.id}: ${e.message ?: e::class.java.simpleName}")
             } finally {
                 jobs.remove(page.id)
             }
@@ -110,9 +121,9 @@ class TranslateViewModel @Inject constructor(
             autoPaused = true
             jobs.values.forEach { it.cancel() }
             jobs.clear()
-            for (flow in states.values) {
-                if (flow.value is TranslateState.Done || flow.value is TranslateState.Failed) {
-                    flow.value = TranslateState.Idle
+            for ((id, flow) in TranslateStore.all()) {
+                if (flow is TranslateState.Done || flow is TranslateState.Failed) {
+                    TranslateStore.set(id, TranslateState.Idle)
                 }
             }
         } else {
@@ -159,7 +170,7 @@ class TranslateViewModel @Inject constructor(
     fun clearCache() {
         jobs.values.forEach { it.cancel() }
         jobs.clear()
-        for (flow in states.values) flow.value = TranslateState.Idle
+        TranslateStore.reset()
         viewModelScope.launch(Dispatchers.IO) { cache.clear() }
     }
 
