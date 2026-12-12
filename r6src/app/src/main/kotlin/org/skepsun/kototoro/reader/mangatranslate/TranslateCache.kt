@@ -26,7 +26,10 @@ class TranslateCache(context: Context) {
         val marker = File(root, ".version")
         val stored = runCatching { marker.readText().trim().toInt() }.getOrNull()
         if (stored != VERSION) {
-            root.deleteRecursively()
+            // Keep the pinned folder: chapters the user translated for offline reading are his.
+            root.listFiles()?.forEach { file ->
+                if (file.name != pinnedRoot.name) file.deleteRecursively()
+            }
             root.mkdirs()
             runCatching { marker.writeText(VERSION.toString()) }
         }
@@ -71,6 +74,45 @@ class TranslateCache(context: Context) {
         jsonPart.renameTo(json)
         if (!pinned) trim()
         return Uri.fromFile(jpg)
+    }
+
+    /**
+     * Keeps a translation that was made while reading. The page being displayed keeps its file in
+     * place, so it is copied, not moved.
+     */
+    fun promote(key: String) {
+        val source = File(root, "$key.jpg")
+        val target = File(pinnedRoot, "$key.jpg")
+        if (target.isFile) return
+        pinnedRoot.mkdirs()
+        runCatching {
+            if (source.isFile) source.copyTo(target, overwrite = true)
+            val sourceJson = File(root, "$key.json")
+            if (sourceJson.isFile) sourceJson.copyTo(File(pinnedRoot, "$key.json"), overwrite = true)
+        }
+    }
+
+    /** The key of a stored translation of this page, whichever folder it is in. */
+    fun findKey(pageId: Long): String? {
+        for (overlay in booleanArrayOf(false, true)) {
+            val key = key(pageId, overlay, "fast")
+            if (File(root, "$key.jpg").isFile || File(pinnedRoot, "$key.jpg").isFile) return key
+        }
+        return null
+    }
+
+    /** The pages of a chapter, so a chapter can be checked without opening it again. */
+    fun writeManifest(chapterId: Long, pageIds: List<Long>) {
+        pinnedRoot.mkdirs()
+        runCatching { File(pinnedRoot, "pages-$chapterId.txt").writeText(pageIds.joinToString(",")) }
+    }
+
+    fun manifest(chapterId: Long): List<Long>? {
+        val file = File(pinnedRoot, "pages-$chapterId.txt")
+        if (!file.isFile) return null
+        return runCatching {
+            file.readText().split(',').mapNotNull { it.trim().toLongOrNull() }
+        }.getOrNull()
     }
 
     fun markChapterDone(chapterId: Long, pages: Int) {

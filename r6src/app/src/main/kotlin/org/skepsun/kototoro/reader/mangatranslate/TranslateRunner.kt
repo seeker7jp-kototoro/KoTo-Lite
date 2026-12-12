@@ -66,7 +66,11 @@ object TranslateRunner {
         val running: Boolean,
     )
 
+    @Volatile
+    private var appContext: Context? = null
+
     private fun cache(context: Context): TranslateCache {
+        appContext = context.applicationContext
         cache?.let { return it }
         synchronized(this) {
             cache?.let { return it }
@@ -130,7 +134,16 @@ object TranslateRunner {
         if (jobs[page.id]?.isActive == true) return
         state.value = TranslateState.Loading
         TranslateStore.record("request page=${page.id} engine=${TranslateSettings.engine(context)}")
-        val job = scope.launch { runPage(context, loader, page, force, state, pinned = false) }
+        val job = scope.launch {
+            try {
+                withTimeout(PAGE_TIMEOUT_MS) {
+                    runPage(context, loader, page, force, state, pinned = false)
+                }
+            } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                state.value = TranslateState.Idle
+                TranslateStore.record("page timeout page=${page.id}")
+            }
+        }
         jobs[page.id] = job
     }
 
@@ -244,6 +257,92 @@ object TranslateRunner {
         if (rendered !== source) rendered.recycle()
         state.value = TranslateState.Done(blocks, uri)
         TranslateStore.record("done page=$pageId blocks=${blocks.size} $tag")
+        if (!pinned) {
+            // A chapter read translated end to end is worth keeping, and it should show as
+            // translated on its row just like a chapter translated in one go.
+            promoteFinishedChapter(context, pageId)
+        }
+    }
+
+    /** A page finished while reading: the chapter may now be complete, so record and keep it. */
+    private fun promoteFinishedChapter(context: Context, pageId: Long) {
+        val pages = ReaderPageListHolder.pages
+        if (pages.isEmpty()) return
+        val chapterId = pages.firstOrNull { it.id == pageId }?.chapterId ?: return
+        val chapterPages = pages.filter { it.chapterId == chapterId && !it.isChapterBreak }
+        if (chapterPages.isEmpty()) return
+        cache(context).writeManifest(chapterId, chapterPages.map { it.id })
+        ChapterTranslationStatus.reconcile(context, listOf(chapterId))
+    }
+
+    /**
+     * The reader publishes its page list here. It records which pages belong to the chapter, so a
+     * chapter that was read translated can be recognised from the chapter list alone, and it checks
+     * the chapter the reader just opened.
+     */
+    fun onReaderPages(pages: List<ReaderPage>) {
+        val context = appContext ?: return
+        if (pages.isEmpty()) return
+        val signature = pages.size * 31 + (pages.first().chapterId.hashCode()) + pages.last().id.hashCode()
+        if (signature == lastPagesSignature) return
+        lastPagesSignature = signature
+        val store = cache(context)
+        val byChapter = pages.filter { !it.isChapterBreak }.groupBy { it.chapterId }
+        for ((chapterId, chapterPages) in byChapter) {
+            store.writeManifest(chapterId, chapterPages.map { it.id })
+        }
+        ChapterTranslationStatus.reconcile(context, byChapter.keys)
+    }
+
+    @Volatile
+    private var lastPagesSignature: Int = 0
+
+    /**
+     * One page of a chapter run. A page that fails is retried once, then given up on: it keeps the
+     * original and the chapter moves on. Nothing here is allowed to throw, so one bad bubble can
+     * never stop a queue.
+     */
+    private suspend fun translateOnePage(
+        context: Context,
+        loader: PageLoader,
+        page: ContentPage,
+        pinned: Boolean,
+    ): Boolean {
+        val store = cache(context)
+        val overlay = TranslateSettings.isOverlayBackground(context)
+        val cachedKey = store.key(page.id, overlay, FAST_TAG)
+        if (store.read(cachedKey) != null) {
+            if (pinned) store.promote(cachedKey)
+            hydrate(context, page.id)
+            return true
+        }
+        repeat(2) { attempt ->
+            val state = TranslateStore.mutable(page.id)
+            if (state.value is TranslateState.Done) return true
+            state.value = TranslateState.Loading
+            var error: Throwable? = null
+            try {
+                withTimeout(PAGE_TIMEOUT_MS) {
+                    runPage(context, loader, page, false, state, pinned, fastOnly = true)
+                }
+            } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                error = e
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                error = e
+            }
+            if (state.value is TranslateState.Done) return true
+            error?.let {
+                TranslateStore.record(
+                    "page retry page=${page.id} attempt=${attempt + 1}: ${it.message ?: it::class.java.simpleName}",
+                )
+            }
+        }
+        // Given up: the reader draws the original page for it.
+        TranslateStore.mutable(page.id).value = TranslateState.Idle
+        TranslateStore.record("page given up page=${page.id}")
+        return false
     }
 
     /** Translates the pages after the current one, so they are ready before he reaches them. */
@@ -296,14 +395,8 @@ object TranslateRunner {
                 coroutineScope {
                     chunk.map { page ->
                         async {
-                            val state = TranslateStore.mutable(page.id)
-                            if (state.value !is TranslateState.Done) {
-                                // Loading marks the page as taken, so the reader does not start a
-                                // second job for the same page while the chapter runs.
-                                state.value = TranslateState.Loading
-                                runPage(context, loader, page, false, state, pinned = true, fastOnly = true)
-                            }
-                            state.value is TranslateState.Done
+                            runCatching { translateOnePage(context, loader, page, pinned = true) }
+                                .getOrDefault(false)
                         }
                     }.awaitAll().forEach { ok -> if (ok) done++ else failed++ }
                 }
@@ -314,6 +407,12 @@ object TranslateRunner {
                 chapterStateFlow.value = ChapterState(pages.size, done, failed, true)
                 TranslateProgressNotifier.progress(context, done, pages.size)
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            TranslateStore.record(
+                "chapter error chapter=$chapterId: ${e.message ?: e::class.java.simpleName}",
+            )
         } finally {
             val complete = failed == 0 && done == pages.size
             ChapterTranslationStatus.set(
@@ -410,4 +509,7 @@ object TranslateRunner {
 
     private const val FAST_TAG = "fast"
     private const val AI_PAUSE_MS = 60_000L
+
+    /** A page that has not finished by then is a page that will not finish: give up and move on. */
+    private const val PAGE_TIMEOUT_MS = 90_000L
 }

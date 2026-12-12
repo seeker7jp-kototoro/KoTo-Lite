@@ -186,6 +186,11 @@ python3 lite/r17_translation_fix.py
 git add -A
 git commit -q -m "run chapter translation as a foreground service"
 
+### r18: a chapter read translated counts as translated, and one bad page never stalls a queue
+python3 lite/r18_translation_fix.py
+git add -A
+git commit -q -m "record read chapters, fill the translated badge, isolate page failures"
+
 ### Keep only Arabic and English resources
 cat > /tmp/loc.py <<'PYEOF'
 import re

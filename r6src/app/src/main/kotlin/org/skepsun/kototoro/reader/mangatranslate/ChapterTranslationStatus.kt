@@ -1,8 +1,13 @@
 package org.skepsun.kototoro.reader.mangatranslate
 
 import android.content.Context
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Whether a chapter is translated, so the chapter list can say so at a glance.
@@ -40,8 +45,57 @@ object ChapterTranslationStatus {
         state.value = state.value - chapterId
     }
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val checking = ConcurrentHashMap.newKeySet<Long>()
+
+    /**
+     * Marks a chapter translated when every one of its pages already has a translation, so a chapter
+     * that was read translated counts as translated without translating it again. Chapters are only
+     * checked once a page list is known for them, and a chapter that is not complete is left alone.
+     */
+    fun reconcile(context: Context, chapterIds: Collection<Long>) {
+        if (chapterIds.isEmpty()) return
+        val cache = TranslateCache(context.applicationContext)
+        for (chapterId in chapterIds) {
+            if (isDone(chapterId) || !checking.add(chapterId)) continue
+            scope.launch {
+                try {
+                    val pages = cache.manifest(chapterId) ?: return@launch
+                    if (pages.isEmpty()) return@launch
+                    val keys = pages.map { cache.findKey(it) }
+                    val found = keys.count { it != null }
+                    if (found == 0) return@launch
+                    if (found < pages.size) {
+                        // Half a chapter is worth knowing about: the row shows how far it got, and
+                        // tapping the button again translates only what is missing.
+                        set(chapterId, Status(State.PARTIAL, found, pages.size))
+                        TranslateStore.record("partial chapter=$chapterId $found/${pages.size}")
+                        return@launch
+                    }
+                    for (key in keys) {
+                        key?.let(cache::promote)
+                    }
+                    cache.markChapterDone(chapterId, pages.size)
+                    set(chapterId, Status(State.DONE, pages.size, pages.size))
+                    TranslateStore.record("reconciled chapter=$chapterId pages=${pages.size}")
+                } catch (e: Exception) {
+                    TranslateStore.record("reconcile failed chapter=$chapterId: ${e.message ?: e::class.java.simpleName}")
+                } finally {
+                    checking.remove(chapterId)
+                }
+            }
+        }
+    }
+
     /** Fills in chapters that were translated in an earlier session. */
     fun prime(context: Context, chapterIds: Collection<Long>) {
+        // A row must never look busy for a job that is not running any more.
+        if (TranslateRunner.chapterState.value?.running != true) {
+            val stale = state.value.filterValues { it.state == State.RUNNING }
+            if (stale.isNotEmpty()) {
+                state.value = state.value - stale.keys
+            }
+        }
         val known = state.value
         val missing = chapterIds.filter { it !in known }
         if (missing.isEmpty()) return
