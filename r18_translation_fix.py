@@ -93,7 +93,7 @@ rep(READER,
     '    org.skepsun.kototoro.reader.mangatranslate.ReaderPageListHolder.pages = content.pages\n'
     '    org.skepsun.kototoro.reader.mangatranslate.TranslateRunner.onReaderPages(content.pages)\n')
 
-QUEUE = 'app/src/main/kotlin/org/skepsun/kototoro/details/ui/pager/ChaptersPagesViewModel.kt'
+QUEUE = 'app/src/main/kotlin/org/skepsun/kototoro/details/ui/DetailsViewModel.kt'
 
 rep(QUEUE,
     '            for (chapterId in ordered) {\n'
