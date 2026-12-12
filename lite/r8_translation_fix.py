@@ -94,21 +94,9 @@ rep(SETTINGS, 'import kotlinx.coroutines.Dispatchers\n',
     'import kotlinx.coroutines.Dispatchers\nimport kotlinx.coroutines.delay\n')
 
 rep(SETTINGS,
-    '        Button(\n'
-    '            onClick = {\n'
-    '                cache.clear()\n'
-    '                cacheSize = 0L\n'
-    '            },\n'
-    '            modifier = Modifier.padding(top = 8.dp),\n'
     '        ) {\n'
     '            Text("مسح الصفحات المترجمة")\n'
     '        }\n',
-    '        Button(\n'
-    '            onClick = {\n'
-    '                cache.clear()\n'
-    '                cacheSize = 0L\n'
-    '            },\n'
-    '            modifier = Modifier.padding(top = 8.dp),\n'
     '        ) {\n'
     '            Text("مسح الصفحات المترجمة")\n'
     '        }\n'
