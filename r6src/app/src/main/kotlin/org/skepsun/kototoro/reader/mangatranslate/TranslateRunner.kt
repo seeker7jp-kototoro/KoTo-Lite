@@ -8,6 +8,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.SupervisorJob
@@ -284,9 +287,9 @@ object TranslateRunner {
             var failed = 0
             try {
                 targets.chunked(2).forEach { chunk ->
-                    kotlinx.coroutines.coroutineScope {
+                    coroutineScope {
                         chunk.map { page ->
-                            kotlinx.coroutines.async {
+                            async {
                                 val content = page.toContentPage()
                                 val state = TranslateStore.mutable(page.id)
                                 if (state.value !is TranslateState.Done) {
