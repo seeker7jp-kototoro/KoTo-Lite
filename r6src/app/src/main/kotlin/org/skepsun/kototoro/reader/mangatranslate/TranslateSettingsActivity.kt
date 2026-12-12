@@ -154,6 +154,14 @@ private fun TranslateSettingsScreen(activity: ComponentActivity) {
             fontChoice = TranslateSettings.Font.AMIRI
             TranslateSettings.setFont(activity, fontChoice)
         }
+        EngineChoice(
+            title = "Noto Naskh",
+            subtitle = "Closest to Adobe Arabic in feel, and the steadiest at small sizes.",
+            selected = fontChoice == TranslateSettings.Font.NOTO_NASKH,
+        ) {
+            fontChoice = TranslateSettings.Font.NOTO_NASKH
+            TranslateSettings.setFont(activity, fontChoice)
+        }
         Text(
             "حجم الترجمة",
             style = MaterialTheme.typography.titleMedium,
@@ -183,29 +191,40 @@ private fun TranslateSettingsScreen(activity: ComponentActivity) {
             sizeChoice = TranslateSettings.Size.LARGE
             TranslateSettings.setSize(activity, sizeChoice)
         }
-        val previewFamily = remember(fontChoice) {
-            when (fontChoice) {
-                TranslateSettings.Font.SYSTEM -> androidx.compose.ui.text.font.FontFamily.Default
-                TranslateSettings.Font.ALMARAI -> runCatching {
-                    androidx.compose.ui.text.font.FontFamily(
-                        androidx.compose.ui.text.font.Font("fonts/almarai_bold.ttf", activity.assets),
-                    )
-                }.getOrDefault(androidx.compose.ui.text.font.FontFamily.Default)
-                TranslateSettings.Font.AMIRI -> runCatching {
-                    androidx.compose.ui.text.font.FontFamily(
-                        androidx.compose.ui.text.font.Font("fonts/amiri_bold.ttf", activity.assets),
-                    )
-                }.getOrDefault(androidx.compose.ui.text.font.FontFamily.Default)
-            }
-        }
         Text(
-            "هذه معاينة للخط والحجم المختارين",
-            style = MaterialTheme.typography.bodyLarge.copy(
-                fontFamily = previewFamily,
-                fontSize = (20f * sizeChoice.scale).sp,
-            ),
+            "معاينة كل الخطوط",
+            style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(top = 12.dp),
         )
+        val assetFonts = remember {
+            mapOf(
+                TranslateSettings.Font.ALMARAI to "fonts/almarai_bold.ttf",
+                TranslateSettings.Font.AMIRI to "fonts/amiri_bold.ttf",
+                TranslateSettings.Font.NOTO_NASKH to "fonts/noto_naskh_bold.ttf",
+            )
+        }
+        TranslateSettings.Font.entries.forEach { option ->
+            val family = remember(option) {
+                val path = assetFonts[option]
+                if (path == null) {
+                    androidx.compose.ui.text.font.FontFamily.Default
+                } else {
+                    runCatching {
+                        androidx.compose.ui.text.font.FontFamily(
+                            androidx.compose.ui.text.font.Font(path, activity.assets),
+                        )
+                    }.getOrDefault(androidx.compose.ui.text.font.FontFamily.Default)
+                }
+            }
+            Text(
+                "بسم الله الرحمن الرحيم - " + option.name.lowercase().replace('_', ' '),
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontFamily = family,
+                    fontSize = (18f * sizeChoice.scale).sp,
+                ),
+                modifier = Modifier.padding(top = 6.dp),
+            )
+        }
         HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
         Text("محرك الترجمة", style = MaterialTheme.typography.titleMedium)
         Text(
