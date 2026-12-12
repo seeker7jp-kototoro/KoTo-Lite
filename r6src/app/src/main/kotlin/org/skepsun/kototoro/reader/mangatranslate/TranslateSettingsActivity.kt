@@ -18,6 +18,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -63,10 +64,12 @@ private fun TranslateSettingsScreen(activity: ComponentActivity) {
     var testResult by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     var cacheSize by remember { mutableStateOf(0L) }
+    var pinnedSize by remember { mutableStateOf(0L) }
     val cache = remember { TranslateCache(activity) }
 
     LaunchedEffect(Unit) {
         cacheSize = withContext(Dispatchers.IO) { cache.sizeBytes() }
+        pinnedSize = withContext(Dispatchers.IO) { cache.pinnedBytes() }
     }
 
     Column(
@@ -246,14 +249,77 @@ private fun TranslateSettingsScreen(activity: ComponentActivity) {
             modifier = Modifier.padding(top = 8.dp),
         )
         HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+        Text("ترجمة الفصل كله", style = MaterialTheme.typography.titleMedium)
         Text(
-            "الصفحات المترجمة: %.1f ميجا".format(cacheSize / (1024f * 1024f)),
+            "الفصل اللي انت فيه بيترجم كله ويتحفظ على الموبايل، فتقدر تقراه مترجم وانت أوفلاين. " +
+                "الشغل بياخد وقت ويشتغل في الخلفية وانت بتقرا.",
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+        Text(
+            "The whole chapter is translated and kept on the phone, so it reads translated offline. " +
+                "It runs in the background while you read.",
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
+        )
+        val chapter = remember { org.skepsun.kototoro.reader.mangatranslate.ReaderPageListHolder.pages }
+        val chapterState by TranslateRunner.chapterState.collectAsState()
+        if (chapter.isEmpty()) {
+            Text(
+                "افتح فصل الأول، وبعدها ارجع هنا.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        } else {
+            if (engine != TranslateEngine.FAST) {
+                Text(
+                    "الفصل كله بيترجم بالمحرك السريع، لأن حد الذكاء الاصطناعي اليومي مش بيكفي فصل كامل.",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Button(
+                    onClick = {
+                        TranslateRunner.translateChapter(activity, chapter)
+                    },
+                    enabled = chapterState?.running != true,
+                ) {
+                    Text("ترجمة الفصل كله")
+                }
+                if (chapterState?.running == true) {
+                    Button(
+                        onClick = { TranslateRunner.cancelChapter() },
+                        modifier = Modifier.padding(start = 12.dp),
+                    ) {
+                        Text("إلغاء")
+                    }
+                }
+            }
+            chapterState?.let { state ->
+                Text(
+                    "اتترجم %d من %d صفحة%s".format(
+                        state.done,
+                        state.total,
+                        if (state.failed > 0) " (فشل ${state.failed})" else "",
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        }
+        HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+        Text(
+            "الصفحات المترجمة: %.1f ميجا (منها %.1f ميجا مثبتة)".format(
+                cacheSize / (1024f * 1024f),
+                pinnedSize / (1024f * 1024f),
+            ),
             style = MaterialTheme.typography.bodyMedium,
         )
         Button(
             onClick = {
                 cache.clear()
                 cacheSize = 0L
+                pinnedSize = 0L
             },
             modifier = Modifier.padding(top = 8.dp),
         ) {

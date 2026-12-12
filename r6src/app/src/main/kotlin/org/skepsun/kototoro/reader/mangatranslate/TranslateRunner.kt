@@ -8,6 +8,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -43,6 +45,23 @@ object TranslateRunner {
     /** Set after the AI endpoint answers 429 so the next pages do not hammer it. */
     @Volatile
     private var aiPausedUntil: Long = 0L
+
+    /** Remembered from the reader pipeline, so a whole chapter can be translated without a view. */
+    @Volatile
+    private var loader: PageLoader? = null
+
+    private val chapterStateFlow = MutableStateFlow<ChapterState?>(null)
+    val chapterState: StateFlow<ChapterState?> = chapterStateFlow
+
+    @Volatile
+    private var chapterJob: Job? = null
+
+    data class ChapterState(
+        val total: Int,
+        val done: Int,
+        val failed: Int,
+        val running: Boolean,
+    )
 
     private fun cache(context: Context): TranslateCache {
         cache?.let { return it }
@@ -99,6 +118,7 @@ object TranslateRunner {
     }
 
     fun submit(context: Context, loader: PageLoader, page: ContentPage, force: Boolean = false) {
+        this.loader = loader
         if (!TranslateSettings.isEnabled(context)) return
         if (autoPaused && !force) return
         val state = TranslateStore.mutable(page.id)
@@ -107,7 +127,7 @@ object TranslateRunner {
         if (jobs[page.id]?.isActive == true) return
         state.value = TranslateState.Loading
         TranslateStore.record("request page=${page.id} engine=${TranslateSettings.engine(context)}")
-        val job = scope.launch { runPage(context, loader, page, force, state) }
+        val job = scope.launch { runPage(context, loader, page, force, state, pinned = false) }
         jobs[page.id] = job
     }
 
@@ -116,12 +136,14 @@ object TranslateRunner {
         loader: PageLoader,
         page: ContentPage,
         force: Boolean,
-        state: kotlinx.coroutines.flow.MutableStateFlow<TranslateState>,
+        state: MutableStateFlow<TranslateState>,
+        pinned: Boolean,
+        fastOnly: Boolean = false,
     ) {
         val store = cache(context)
         val overlay = TranslateSettings.isOverlayBackground(context)
-        val config = aiConfig(context)
-        val mode = TranslateSettings.engine(context)
+        val config = if (fastOnly) null else aiConfig(context)
+        val mode = if (fastOnly) TranslateEngine.FAST else TranslateSettings.engine(context)
         var bitmap: Bitmap? = null
         try {
             semaphore.withPermit {
@@ -145,7 +167,7 @@ object TranslateRunner {
                         TranslateSettings.TARGET_LANGUAGE,
                     )
                     if (fastBlocks.isEmpty()) throw IllegalStateException("no text found on this page")
-                    publish(context, page_, page.id, fastBlocks, overlay, store.key(page.id, overlay, FAST_TAG), state, "fast")
+                    publish(context, page_, page.id, fastBlocks, overlay, store.key(page.id, overlay, FAST_TAG), state, "fast", pinned)
                 }
 
                 if (config != null) {
@@ -181,6 +203,7 @@ object TranslateRunner {
                         store.key(page.id, overlay, aiTag(config)),
                         state,
                         "ai ${config.model}",
+                        pinned,
                     )
                     TranslateStore.record("ai page=${page.id} model=${config.model} bubbles=${aiBlocks.size}")
                 }
@@ -203,8 +226,9 @@ object TranslateRunner {
         blocks: List<TranslateBlock>,
         overlay: Boolean,
         key: String,
-        state: kotlinx.coroutines.flow.MutableStateFlow<TranslateState>,
+        state: MutableStateFlow<TranslateState>,
         tag: String,
+        pinned: Boolean,
     ) {
         val store = cache(context)
         val (rendered, report) = TranslateRenderer.render(source, blocks, overlay)
@@ -213,7 +237,7 @@ object TranslateRunner {
                 "drawn=${report.drawn}/${report.total} size=${report.lastTextSize.roundToInt()} " +
                 "rect=${report.lastLeft},${report.lastTop},${report.lastRight},${report.lastBottom}",
         )
-        val uri = store.write(key, blocks, rendered)
+        val uri = store.write(key, blocks, rendered, pinned)
         if (rendered !== source) rendered.recycle()
         state.value = TranslateState.Done(blocks, uri)
         TranslateStore.record("done page=$pageId blocks=${blocks.size} $tag")
@@ -239,6 +263,67 @@ object TranslateRunner {
             i++
         }
     }
+
+    /**
+     * Translates every page of a chapter with the fast engine, so a downloaded chapter reads
+     * translated offline. The AI engine is not used here: a chapter is far past a free daily limit.
+     */
+    fun translateChapter(context: Context, pages: List<ReaderPage>) {
+        if (chapterJob?.isActive == true) return
+        val pageLoader = loader ?: run {
+            TranslateStore.record("chapter: no loader yet")
+            return
+        }
+        if (!TranslateSettings.isEnabled(context)) return
+        val targets = pages.filter { !it.isChapterBreak }
+        if (targets.isEmpty()) return
+        TranslateStore.record("chapter start pages=${targets.size} engine=fast")
+        chapterStateFlow.value = ChapterState(targets.size, 0, 0, true)
+        chapterJob = scope.launch {
+            var done = 0
+            var failed = 0
+            try {
+                targets.chunked(2).forEach { chunk ->
+                    kotlinx.coroutines.coroutineScope {
+                        chunk.map { page ->
+                            kotlinx.coroutines.async {
+                                val content = page.toContentPage()
+                                val state = TranslateStore.mutable(page.id)
+                                if (state.value !is TranslateState.Done) {
+                                    // Loading marks the page as taken, so the reader does not start
+                                    // a second job for the same page while the chapter runs.
+                                    state.value = TranslateState.Loading
+                                    runPage(context, pageLoader, content, false, state, pinned = true, fastOnly = true)
+                                }
+                                state.value is TranslateState.Done
+                            }
+                        }.awaitAll().forEach { ok -> if (ok) done++ else failed++ }
+                    }
+                    chapterStateFlow.value = ChapterState(targets.size, done, failed, true)
+                }
+                TranslateStore.record("chapter done $done/${targets.size} failed=$failed")
+            } finally {
+                chapterStateFlow.value = ChapterState(targets.size, done, failed, false)
+            }
+        }
+    }
+
+    fun cancelChapter() {
+        chapterJob?.cancel()
+        chapterJob = null
+        chapterStateFlow.value = chapterStateFlow.value?.copy(running = false)
+        TranslateStore.record("chapter cancelled")
+    }
+
+    /** Whether the phone has a network, so a page is not held back waiting for a translation. */
+    fun isOnline(context: Context): Boolean = runCatching {
+        val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+            ?: return true
+        val capabilities = manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
+        capabilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }.getOrDefault(true)
+
+    fun pinnedBytes(context: Context): Long = cache(context).pinnedBytes()
 
     fun cancelAll() {
         jobs.values.forEach { it.cancel() }

@@ -18,6 +18,9 @@ class TranslateCache(context: Context) {
 
     private val root = File(context.applicationContext.filesDir, "manga-translate")
 
+    /** Translations of downloaded chapters live here and are never evicted. */
+    private val pinnedRoot = File(root, "pinned")
+
     init {
         // A layout change in the renderer makes every stored page stale: drop them once per version.
         val marker = File(root, ".version")
@@ -35,9 +38,12 @@ class TranslateCache(context: Context) {
         return digest.joinToString("") { "%02x".format(it) }
     }
 
-    fun read(key: String): Pair<List<TranslateBlock>, Uri>? {
-        val json = File(root, "$key.json")
-        val jpg = File(root, "$key.jpg")
+    fun read(key: String): Pair<List<TranslateBlock>, Uri>? =
+        readFrom(root, key) ?: readFrom(pinnedRoot, key)
+
+    private fun readFrom(dir: File, key: String): Pair<List<TranslateBlock>, Uri>? {
+        val json = File(dir, "$key.json")
+        val jpg = File(dir, "$key.jpg")
         if (!json.isFile || !jpg.isFile) return null
         return try {
             val blocks = decode(json.readText())
@@ -52,24 +58,31 @@ class TranslateCache(context: Context) {
         }
     }
 
-    fun write(key: String, blocks: List<TranslateBlock>, bitmap: Bitmap): Uri {
-        root.mkdirs()
-        val jpg = File(root, "$key.jpg")
-        val json = File(root, "$key.json")
-        val jpgPart = File(root, "$key.jpg.part")
+    fun write(key: String, blocks: List<TranslateBlock>, bitmap: Bitmap, pinned: Boolean = false): Uri {
+        val dir = if (pinned) pinnedRoot else root
+        dir.mkdirs()
+        val jpg = File(dir, "$key.jpg")
+        val json = File(dir, "$key.json")
+        val jpgPart = File(dir, "$key.jpg.part")
         FileOutputStream(jpgPart).use { out -> bitmap.compress(Bitmap.CompressFormat.JPEG, 88, out) }
         jpgPart.renameTo(jpg)
-        val jsonPart = File(root, "$key.json.part")
+        val jsonPart = File(dir, "$key.json.part")
         jsonPart.writeText(encode(blocks))
         jsonPart.renameTo(json)
-        trim()
+        if (!pinned) trim()
         return Uri.fromFile(jpg)
     }
 
-    fun sizeBytes(): Long = root.listFiles()?.sumOf { it.length() } ?: 0L
+    fun sizeBytes(): Long = sizeOf(root)
+
+    fun pinnedBytes(): Long = sizeOf(pinnedRoot)
+
+    private fun sizeOf(dir: File): Long = dir.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
 
     fun clear() {
         root.deleteRecursively()
+        root.mkdirs()
+        runCatching { File(root, ".version").writeText(VERSION.toString()) }
     }
 
     private fun trim() {
@@ -124,7 +137,7 @@ class TranslateCache(context: Context) {
     }
 
     private companion object {
-        const val VERSION = 3
+        const val VERSION = 4
         const val MAX_BYTES = 150L * 1024L * 1024L
     }
 }

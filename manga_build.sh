@@ -166,6 +166,11 @@ python3 lite/r13_translation_fix.py
 git add -A
 git commit -q -m "add the ai engine and hybrid mode"
 
+### r14: translate a whole chapter, keep it for offline reading
+python3 lite/r14_translation_fix.py
+git add -A
+git commit -q -m "translate a whole chapter for offline reading"
+
 ### Keep only Arabic and English resources
 cat > /tmp/loc.py <<'PYEOF'
 import re
