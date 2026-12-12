@@ -94,6 +94,47 @@ rep(PIPELINE,
     '        )\n'
     '        emit(ComposeReaderImageState.Failed(original = null, cause = error))\n')
 
+# 5b. and the overflow menu of the selection bar, which is where he actually looked
+rep(DOCK,
+    '    val hasOverflowActions = state.canBookmark || state.canMarkCurrent || '
+    'state.canPrepareSuperResolution\n',
+    '    val hasOverflowActions = state.canBookmark || state.canMarkCurrent ||\n'
+    '        state.canPrepareSuperResolution || state.canTranslate || state.canClearTranslation\n')
+
+rep(DOCK,
+    '                            if (state.canMarkCurrent) {\n',
+    '                            if (state.canTranslate) {\n'
+    '                                CompactDropdownMenuItem(\n'
+    '                                    text = { Text(stringResource(R.string.translate_chapter)) },\n'
+    '                                    leadingIcon = {\n'
+    '                                        Icon(\n'
+    '                                            painter = rememberSafePainter(R.drawable.ic_translate),\n'
+    '                                            contentDescription = null,\n'
+    '                                        )\n'
+    '                                    },\n'
+    '                                    onClick = {\n'
+    '                                        isMoreExpanded = false\n'
+    '                                        state.onTranslate()\n'
+    '                                    },\n'
+    '                                )\n'
+    '                            }\n'
+    '                            if (state.canClearTranslation) {\n'
+    '                                CompactDropdownMenuItem(\n'
+    '                                    text = { Text(stringResource(R.string.clear_chapter_translation)) },\n'
+    '                                    leadingIcon = {\n'
+    '                                        Icon(\n'
+    '                                            painter = rememberSafePainter(R.drawable.ic_delete),\n'
+    '                                            contentDescription = null,\n'
+    '                                        )\n'
+    '                                    },\n'
+    '                                    onClick = {\n'
+    '                                        isMoreExpanded = false\n'
+    '                                        state.onClearTranslation()\n'
+    '                                    },\n'
+    '                                )\n'
+    '                            }\n'
+    '                            if (state.canMarkCurrent) {\n')
+
 # 6. a downloaded chapter whose files are gone reads from the source instead of dead-ending
 LOADER = 'app/src/main/kotlin/org/skepsun/kototoro/reader/domain/ChaptersLoader.kt'
 
