@@ -94,7 +94,34 @@ rep(PIPELINE,
     '        )\n'
     '        emit(ComposeReaderImageState.Failed(original = null, cause = error))\n')
 
-# 6. versionCode 1309 (r23) -> 1310
+# 6. a downloaded chapter whose files are gone reads from the source instead of dead-ending
+LOADER = 'app/src/main/kotlin/org/skepsun/kototoro/reader/domain/ChaptersLoader.kt'
+
+rep(LOADER,
+    '            chapter.isLocalPageSource() -> {\n'
+    '                org.skepsun.kototoro.local.data.input.LocalContentParser(\n'
+    '                    android.net.Uri.parse(chapter.url),\n'
+    '                ).getPages(chapter)\n'
+    '            }\n',
+    '            chapter.isLocalPageSource() -> {\n'
+    '                // A downloaded chapter whose files are gone must not dead-end the reader: read\n'
+    '                // the local copy while it is still there, otherwise go back to the source.\n'
+    '                val local = runCatching {\n'
+    '                    org.skepsun.kototoro.local.data.input.LocalContentParser(\n'
+    '                        android.net.Uri.parse(chapter.url),\n'
+    '                    ).getPages(chapter)\n'
+    '                }.getOrDefault(emptyList())\n'
+    '                if (local.isNotEmpty()) {\n'
+    '                    local\n'
+    '                } else {\n'
+    '                    org.skepsun.kototoro.reader.mangatranslate.TranslateStore.record(\n'
+    '                        "local chapter missing chapter=${chapter.id}, reading from the source",\n'
+    '                    )\n'
+    '                    mangaRepositoryFactory.create(chapter.source).getPages(chapter)\n'
+    '                }\n'
+    '            }\n')
+
+# 7. versionCode 1309 (r23) -> 1310
 rep(GRADLE, '\t\tversionCode = 1309', '\t\tversionCode = 1310')
 
 print('r24: clear translation in the selection bar, page failures traced, versionCode 1310')
