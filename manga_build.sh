@@ -221,6 +221,11 @@ python3 lite/r24_translation_fix.py
 git add -A
 git commit -q -m "clear a chapter translation from the selection bar and trace failed pages"
 
+### r25: a page that fell back to the source is logged, not shown as an error
+python3 lite/r25_translation_fix.py
+git add -A
+git commit -q -m "log a recovered page failure instead of showing it"
+
 ### Keep only Arabic and English resources
 cat > /tmp/loc.py <<'PYEOF'
 import re
