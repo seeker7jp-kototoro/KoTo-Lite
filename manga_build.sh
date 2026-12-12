@@ -161,6 +161,11 @@ python3 lite/r12_translation_fix.py
 git add -A
 git commit -q -m "translate each bubble as one sentence"
 
+### r13: AI engine with the user's own key, hybrid mode on top of the fast one
+python3 lite/r13_translation_fix.py
+git add -A
+git commit -q -m "add the ai engine and hybrid mode"
+
 ### Keep only Arabic and English resources
 cat > /tmp/loc.py <<'PYEOF'
 import re

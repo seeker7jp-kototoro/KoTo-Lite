@@ -12,6 +12,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -20,11 +22,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Settings for the English to Arabic page translator. */
@@ -49,6 +54,14 @@ private fun TranslateSettingsScreen(activity: ComponentActivity) {
     var auto by remember { mutableStateOf(TranslateSettings.isAuto(activity)) }
     var prefetch by remember { mutableStateOf(TranslateSettings.prefetchCount(activity)) }
     var overlay by remember { mutableStateOf(TranslateSettings.isOverlayBackground(activity)) }
+    var engine by remember { mutableStateOf(TranslateSettings.engine(activity)) }
+    var provider by remember { mutableStateOf(TranslateSettings.aiProvider(activity)) }
+    var aiKey by remember { mutableStateOf(TranslateSettings.aiKey(activity)) }
+    var model by remember { mutableStateOf(TranslateSettings.aiModel(activity)) }
+    var endpoint by remember { mutableStateOf(TranslateSettings.aiEndpoint(activity)) }
+    var testing by remember { mutableStateOf(false) }
+    var testResult by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
     var cacheSize by remember { mutableStateOf(0L) }
     val cache = remember { TranslateCache(activity) }
 
@@ -105,6 +118,122 @@ private fun TranslateSettingsScreen(activity: ComponentActivity) {
             TranslateSettings.setOverlayBackground(activity, value)
         }
         HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+        Text("محرك الترجمة", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Fast is the free keyless engine. AI uses your own key. Hybrid draws the fast translation " +
+                "first and replaces it with the AI one when it arrives.",
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
+        )
+        EngineChoice(
+            title = "سريع (بدون مفتاح)",
+            subtitle = "Fast, free, keyless.",
+            selected = engine == TranslateEngine.FAST,
+        ) { engine = TranslateEngine.FAST; TranslateSettings.setEngine(activity, TranslateEngine.FAST) }
+        EngineChoice(
+            title = "ذكاء اصطناعي",
+            subtitle = "AI only, with your key.",
+            selected = engine == TranslateEngine.AI,
+        ) { engine = TranslateEngine.AI; TranslateSettings.setEngine(activity, TranslateEngine.AI) }
+        EngineChoice(
+            title = "هجين (الأسرع والأفضل)",
+            subtitle = "Fast first, then the AI version replaces it.",
+            selected = engine == TranslateEngine.HYBRID,
+        ) { engine = TranslateEngine.HYBRID; TranslateSettings.setEngine(activity, TranslateEngine.HYBRID) }
+        HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+        Text("مفتاح الذكاء الاصطناعي", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "المفتاح بيتخزن على الموبايل بس، في إعدادات التطبيق، ومش بيتبعت لأي حد غير خدمة الترجمة اللي انت اختارتها.",
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+        Text(
+            "The key stays on this phone, in the app's own settings. It is sent only to the translation " +
+                "service you pick below.",
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
+        )
+        OutlinedTextField(
+            value = aiKey,
+            onValueChange = { aiKey = it; TranslateSettings.setAiKey(activity, it) },
+            label = { Text("API key") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        EngineChoice(
+            title = "Gemini",
+            subtitle = "Google AI Studio key.",
+            selected = provider == AiProvider.GEMINI,
+        ) { provider = AiProvider.GEMINI; TranslateSettings.setAiProvider(activity, AiProvider.GEMINI) }
+        EngineChoice(
+            title = "OpenAI-compatible",
+            subtitle = "Any endpoint that speaks the OpenAI chat API.",
+            selected = provider == AiProvider.OPENAI,
+        ) { provider = AiProvider.OPENAI; TranslateSettings.setAiProvider(activity, AiProvider.OPENAI) }
+        OutlinedTextField(
+            value = model,
+            onValueChange = { model = it; TranslateSettings.setAiModel(activity, it) },
+            label = { Text("Model") },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+        )
+        if (provider == AiProvider.OPENAI) {
+            OutlinedTextField(
+                value = endpoint,
+                onValueChange = { endpoint = it; TranslateSettings.setAiEndpoint(activity, it) },
+                label = { Text("Endpoint") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+            )
+        }
+        Button(
+            onClick = {
+                testing = true
+                testResult = "..."
+                val config = AiConfig(
+                    provider = provider,
+                    model = model.ifBlank {
+                        if (provider == AiProvider.GEMINI) {
+                            TranslateSettings.DEFAULT_GEMINI_MODEL
+                        } else {
+                            TranslateSettings.DEFAULT_OPENAI_MODEL
+                        }
+                    },
+                    endpoint = endpoint.ifBlank { TranslateSettings.DEFAULT_OPENAI_ENDPOINT },
+                    apiKey = aiKey,
+                )
+                scope.launch {
+                    testResult = try {
+                        val sample = AiTranslator().translateOne(
+                            config,
+                            "Whether it works or not, you should keep going at him!",
+                        )
+                        sample.ifBlank { "empty answer" }
+                    } catch (e: Throwable) {
+                        "failed: ${e.message}"
+                    } finally {
+                        testing = false
+                    }
+                }
+            },
+            enabled = !testing,
+            modifier = Modifier.padding(top = 12.dp),
+        ) {
+            Text(if (testing) "جاري الاختبار..." else "اختبار الترجمة")
+        }
+        if (testResult.isNotEmpty()) {
+            Text(
+                testResult,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+        HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
         Text(
             "المحرك: Google Lens للتعرف على النص وGoogle Translate للترجمة. مجاني ومن غير مفتاح أو حساب. " +
                 "الصفحات تتبعت لجوجل وقت الترجمة.",
@@ -129,6 +258,27 @@ private fun TranslateSettingsScreen(activity: ComponentActivity) {
             modifier = Modifier.padding(top = 8.dp),
         ) {
             Text("مسح الصفحات المترجمة")
+        }
+    }
+}
+
+@Composable
+private fun EngineChoice(
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    onSelect: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = onSelect)
+        Column(modifier = Modifier.padding(start = 4.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

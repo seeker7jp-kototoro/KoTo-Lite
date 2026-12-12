@@ -22,11 +22,15 @@ import kotlin.math.roundToInt
 /**
  * Runs the page translations. It lives outside any view model and outside any composable, so a
  * page is translated whenever the reader shows it, whichever renderer draws it.
+ *
+ * Two engines: the keyless one always runs, and when the user brought a key the AI engine runs on
+ * top of it. In hybrid mode the fast page is drawn first and the AI page replaces it silently.
  */
 object TranslateRunner {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val engine = PageTranslationEngine(MlKitOcrEngine())
+    private val ai = AiTranslator()
     private val jobs = ConcurrentHashMap<Long, Job>()
     private val semaphore = Semaphore(2)
 
@@ -35,6 +39,10 @@ object TranslateRunner {
 
     @Volatile
     var autoPaused: Boolean = false
+
+    /** Set after the AI endpoint answers 429 so the next pages do not hammer it. */
+    @Volatile
+    private var aiPausedUntil: Long = 0L
 
     private fun cache(context: Context): TranslateCache {
         cache?.let { return it }
@@ -46,16 +54,41 @@ object TranslateRunner {
 
     fun isEnabled(context: Context): Boolean = TranslateSettings.isEnabled(context)
 
+    private fun aiConfig(context: Context): AiConfig? {
+        if (TranslateSettings.engine(context) == TranslateEngine.FAST) return null
+        val key = TranslateSettings.aiKey(context)
+        if (key.isBlank()) return null
+        return AiConfig(
+            provider = TranslateSettings.aiProvider(context),
+            model = TranslateSettings.aiModel(context),
+            endpoint = TranslateSettings.aiEndpoint(context),
+            apiKey = key,
+        )
+    }
+
+    private fun aiTag(config: AiConfig): String = "ai:${config.provider.name.lowercase()}:${config.model}"
+
     /** The translated page if it is already on the disk, without any network. */
     fun hydrate(context: Context, pageId: Long): TranslateState {
         val current = TranslateStore.mutable(pageId).value
         if (current is TranslateState.Done) return current
         if (!TranslateSettings.isEnabled(context)) return current
         val overlay = TranslateSettings.isOverlayBackground(context)
-        val hit = cache(context).read(cache(context).key(pageId, overlay)) ?: return current
+        val store = cache(context)
+        val config = aiConfig(context)
+        // The AI page wins over the fast one when both are stored for this page.
+        if (config != null) {
+            store.read(store.key(pageId, overlay, aiTag(config)))?.let { hit ->
+                val done = TranslateState.Done(hit.first, hit.second)
+                TranslateStore.set(pageId, done)
+                TranslateStore.record("cache hit page=$pageId ai")
+                return done
+            }
+        }
+        val hit = store.read(store.key(pageId, overlay, FAST_TAG)) ?: return current
         val done = TranslateState.Done(hit.first, hit.second)
         TranslateStore.set(pageId, done)
-        TranslateStore.record("cache hit page=$pageId")
+        TranslateStore.record("cache hit page=$pageId fast")
         return done
     }
 
@@ -73,66 +106,125 @@ object TranslateRunner {
         if (!force && (current is TranslateState.Loading || current is TranslateState.Done)) return
         if (jobs[page.id]?.isActive == true) return
         state.value = TranslateState.Loading
-        TranslateStore.record("request page=${page.id} force=$force")
-        val store = cache(context)
-        val job = scope.launch {
-            try {
-                semaphore.withPermit {
-                    val overlay = TranslateSettings.isOverlayBackground(context)
-                    val key = store.key(page.id, overlay)
-                    if (!force) {
-                        val hit = store.read(key)
-                        if (hit != null) {
-                            state.value = TranslateState.Done(hit.first, hit.second)
-                            TranslateStore.record("cache hit page=${page.id}")
-                            return@withPermit
-                        }
-                    }
-                    val bitmap = loadBitmap(context, loader, page)
-                        ?: throw IllegalStateException("page image is not available")
-                    val blocks = try {
-                        engine.translate(
-                            bitmap,
-                            TranslateSettings.SOURCE_LANGUAGE,
-                            TranslateSettings.TARGET_LANGUAGE,
-                        )
-                    } catch (e: Throwable) {
-                        bitmap.recycle()
-                        throw e
-                    }
-                    if (blocks.isEmpty()) {
-                        bitmap.recycle()
-                        throw IllegalStateException("no text found on this page")
-                    }
-                    val (rendered, report) = TranslateRenderer.render(bitmap, blocks, overlay)
-                    TranslateStore.record(
-                        "render page=${page.id} ${report.pageWidth}x${report.pageHeight} " +
-                            "drawn=${report.drawn}/${report.total} " +
-                            "size=${report.lastTextSize.roundToInt()} " +
-                            "rect=${report.lastLeft},${report.lastTop},${report.lastRight},${report.lastBottom}",
-                    )
-                    if (rendered !== bitmap) bitmap.recycle()
-                    val uri = store.write(key, blocks, rendered)
-                    rendered.recycle()
-                    state.value = TranslateState.Done(blocks, uri)
-                    TranslateStore.record("done page=${page.id} blocks=${blocks.size}")
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                state.value = TranslateState.Failed(e.message ?: "translation failed")
-                TranslateStore.record("failed page=${page.id}: ${e.message ?: e::class.java.simpleName}")
-            } finally {
-                jobs.remove(page.id)
-            }
-        }
+        TranslateStore.record("request page=${page.id} engine=${TranslateSettings.engine(context)}")
+        val job = scope.launch { runPage(context, loader, page, force, state) }
         jobs[page.id] = job
+    }
+
+    private suspend fun runPage(
+        context: Context,
+        loader: PageLoader,
+        page: ContentPage,
+        force: Boolean,
+        state: kotlinx.coroutines.flow.MutableStateFlow<TranslateState>,
+    ) {
+        val store = cache(context)
+        val overlay = TranslateSettings.isOverlayBackground(context)
+        val config = aiConfig(context)
+        val mode = TranslateSettings.engine(context)
+        var bitmap: Bitmap? = null
+        try {
+            semaphore.withPermit {
+                if (!force) {
+                    val hit = hydrate(context, page.id) as? TranslateState.Done
+                    if (hit != null) {
+                        state.value = hit
+                        return@withPermit
+                    }
+                }
+                val page_ = loadBitmap(context, loader, page)
+                    ?: throw IllegalStateException("page image is not available")
+                bitmap = page_
+                val blocks = engine.read(page_, TranslateSettings.SOURCE_LANGUAGE)
+                if (blocks.isEmpty()) throw IllegalStateException("no text found on this page")
+
+                if (mode != TranslateEngine.AI) {
+                    val fastBlocks = engine.translateBlocks(
+                        blocks,
+                        TranslateSettings.SOURCE_LANGUAGE,
+                        TranslateSettings.TARGET_LANGUAGE,
+                    )
+                    if (fastBlocks.isEmpty()) throw IllegalStateException("no text found on this page")
+                    publish(context, page_, page.id, fastBlocks, overlay, store.key(page.id, overlay, FAST_TAG), state, "fast")
+                }
+
+                if (config != null) {
+                    if (mode == TranslateEngine.AI) {
+                        // nothing was drawn yet: the AI answer is the only page
+                    }
+                    if (System.currentTimeMillis() < aiPausedUntil) {
+                        TranslateStore.record("ai skipped page=${page.id} rate limited")
+                        if (mode == TranslateEngine.AI) throw IllegalStateException("ai rate limited")
+                        return@withPermit
+                    }
+                    val translated = try {
+                        ai.translate(config, blocks.map { it.original })
+                    } catch (e: Throwable) {
+                        TranslateStore.record("ai failed page=${page.id}: ${e.message}")
+                        if (e.message?.contains("429") == true) {
+                            aiPausedUntil = System.currentTimeMillis() + AI_PAUSE_MS
+                        }
+                        if (mode == TranslateEngine.AI) throw e
+                        return@withPermit
+                    }
+                    val aiBlocks = blocks.mapIndexedNotNull { index, block ->
+                        val text = translated.getOrNull(index)?.trim().orEmpty()
+                        if (text.isBlank()) null else block.copy(translated = text)
+                    }
+                    if (aiBlocks.isEmpty()) return@withPermit
+                    publish(
+                        context,
+                        page_,
+                        page.id,
+                        aiBlocks,
+                        overlay,
+                        store.key(page.id, overlay, aiTag(config)),
+                        state,
+                        "ai ${config.model}",
+                    )
+                    TranslateStore.record("ai page=${page.id} model=${config.model} bubbles=${aiBlocks.size}")
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            state.value = TranslateState.Failed(e.message ?: "translation failed")
+            TranslateStore.record("failed page=${page.id}: ${e.message ?: e::class.java.simpleName}")
+        } finally {
+            bitmap?.let { if (!it.isRecycled) it.recycle() }
+            jobs.remove(page.id)
+        }
+    }
+
+    private fun publish(
+        context: Context,
+        source: Bitmap,
+        pageId: Long,
+        blocks: List<TranslateBlock>,
+        overlay: Boolean,
+        key: String,
+        state: kotlinx.coroutines.flow.MutableStateFlow<TranslateState>,
+        tag: String,
+    ) {
+        val store = cache(context)
+        val (rendered, report) = TranslateRenderer.render(source, blocks, overlay)
+        TranslateStore.record(
+            "render page=$pageId $tag ${report.pageWidth}x${report.pageHeight} " +
+                "drawn=${report.drawn}/${report.total} size=${report.lastTextSize.roundToInt()} " +
+                "rect=${report.lastLeft},${report.lastTop},${report.lastRight},${report.lastBottom}",
+        )
+        val uri = store.write(key, blocks, rendered)
+        if (rendered !== source) rendered.recycle()
+        state.value = TranslateState.Done(blocks, uri)
+        TranslateStore.record("done page=$pageId blocks=${blocks.size} $tag")
     }
 
     /** Translates the pages after the current one, so they are ready before he reaches them. */
     fun prefetch(context: Context, loader: PageLoader, pages: List<ReaderPage>, current: ContentPage) {
         if (!TranslateSettings.isEnabled(context)) return
-        val count = TranslateSettings.prefetchCount(context)
+        val config = aiConfig(context)
+        // The AI engine costs money and rate limit, so it never runs more than two pages ahead.
+        val count = if (config != null) minOf(TranslateSettings.prefetchCount(context), 2) else TranslateSettings.prefetchCount(context)
         if (count <= 0) return
         val index = pages.indexOfFirst { it.id == current.id }
         if (index < 0) return
@@ -182,4 +274,7 @@ object TranslateRunner {
             }
         }
     }.getOrNull()
+
+    private const val FAST_TAG = "fast"
+    private const val AI_PAUSE_MS = 60_000L
 }

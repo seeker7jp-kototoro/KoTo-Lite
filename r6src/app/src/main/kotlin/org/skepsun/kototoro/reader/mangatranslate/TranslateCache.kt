@@ -29,8 +29,8 @@ class TranslateCache(context: Context) {
         }
     }
 
-    fun key(pageId: Long, overlay: Boolean): String {
-        val raw = "$VERSION|$pageId|${TranslateSettings.SOURCE_LANGUAGE}|${TranslateSettings.TARGET_LANGUAGE}|$overlay"
+    fun key(pageId: Long, overlay: Boolean, engine: String): String {
+        val raw = "$VERSION|$pageId|${TranslateSettings.SOURCE_LANGUAGE}|${TranslateSettings.TARGET_LANGUAGE}|$overlay|$engine"
         val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray())
         return digest.joinToString("") { "%02x".format(it) }
     }
@@ -124,7 +124,7 @@ class TranslateCache(context: Context) {
     }
 
     private companion object {
-        const val VERSION = 2
+        const val VERSION = 3
         const val MAX_BYTES = 150L * 1024L * 1024L
     }
 }

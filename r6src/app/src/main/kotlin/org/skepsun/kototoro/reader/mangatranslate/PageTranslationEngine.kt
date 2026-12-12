@@ -26,7 +26,8 @@ class PageTranslationEngine(private val ocr: OcrEngine) {
 
     private val translateSemaphore = Semaphore(TRANSLATE_CONCURRENCY)
 
-    suspend fun translate(bitmap: Bitmap, source: String, target: String): List<TranslateBlock> =
+    /** Reads the page and returns its bubbles with the original text only. */
+    suspend fun read(bitmap: Bitmap, source: String): List<TranslateBlock> =
         withContext(Dispatchers.IO) {
             val tiles = planTiles(bitmap.width, bitmap.height)
             val collected = ArrayList<TranslateBlock>()
@@ -53,16 +54,27 @@ class PageTranslationEngine(private val ocr: OcrEngine) {
             if (!anySucceeded) {
                 throw lastError ?: IllegalStateException("could not read this page")
             }
-            val blocks = collected.filter { it.original.isNotBlank() }
-            if (blocks.isEmpty()) return@withContext emptyList()
-            val translations = translateAll(blocks.map { it.original }.distinct(), source, target)
-            val filled = blocks.mapNotNull { block ->
-                val translated = translations[block.original]?.takeIf { it.isNotBlank() }
-                    ?: return@mapNotNull null
-                block.copy(translated = translated)
-            }
-            mergeOverlaps(filled)
+            collected.filter { it.original.isNotBlank() }
         }
+
+    /** Fills the bubbles through the keyless translator. */
+    suspend fun translateBlocks(
+        blocks: List<TranslateBlock>,
+        source: String,
+        target: String,
+    ): List<TranslateBlock> {
+        if (blocks.isEmpty()) return emptyList()
+        val translations = translateAll(blocks.map { it.original }.distinct(), source, target)
+        val filled = blocks.mapNotNull { block ->
+            val translated = translations[block.original]?.takeIf { it.isNotBlank() }
+                ?: return@mapNotNull null
+            block.copy(translated = translated)
+        }
+        return mergeOverlaps(filled)
+    }
+
+    suspend fun translate(bitmap: Bitmap, source: String, target: String): List<TranslateBlock> =
+        translateBlocks(read(bitmap, source), source, target)
 
     private suspend fun translateAll(
         texts: List<String>,

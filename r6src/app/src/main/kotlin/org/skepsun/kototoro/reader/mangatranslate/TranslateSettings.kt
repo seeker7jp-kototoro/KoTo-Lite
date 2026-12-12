@@ -9,6 +9,12 @@ import kotlinx.coroutines.flow.StateFlow
  * Preferences for the English to Arabic page translator. Kept in their own file so the keys
  * can never collide with the translation preferences the manga-only fork stripped.
  */
+enum class TranslateEngine {
+    FAST,
+    AI,
+    HYBRID,
+}
+
 object TranslateSettings {
 
     private const val FILE = "manga_translate"
@@ -16,6 +22,15 @@ object TranslateSettings {
     private const val KEY_AUTO = "auto"
     private const val KEY_PREFETCH = "prefetch"
     private const val KEY_OVERLAY = "overlay"
+    private const val KEY_ENGINE = "engine"
+    private const val KEY_AI_PROVIDER = "ai_provider"
+    private const val KEY_AI_KEY = "ai_key"
+    private const val KEY_AI_MODEL = "ai_model"
+    private const val KEY_AI_ENDPOINT = "ai_endpoint"
+
+    const val DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
+    const val DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
+    const val DEFAULT_OPENAI_ENDPOINT = "https://api.openai.com/v1/chat/completions"
 
     const val SOURCE_LANGUAGE = "en"
     const val TARGET_LANGUAGE = "ar"
@@ -62,6 +77,53 @@ object TranslateSettings {
     }
 
     fun isOverlayBackground(context: Context): Boolean = init(context).getBoolean(KEY_OVERLAY, true)
+
+    /** Fast keyless translation, the AI engine alone, or fast first and AI on top when it lands. */
+    fun engine(context: Context): TranslateEngine {
+        val raw = init(context).getString(KEY_ENGINE, TranslateEngine.HYBRID.name) ?: TranslateEngine.HYBRID.name
+        return runCatching { TranslateEngine.valueOf(raw) }.getOrDefault(TranslateEngine.HYBRID)
+    }
+
+    fun setEngine(context: Context, engine: TranslateEngine) {
+        init(context).edit().putString(KEY_ENGINE, engine.name).apply()
+    }
+
+    fun aiProvider(context: Context): AiProvider {
+        val raw = init(context).getString(KEY_AI_PROVIDER, AiProvider.GEMINI.name) ?: AiProvider.GEMINI.name
+        return runCatching { AiProvider.valueOf(raw) }.getOrDefault(AiProvider.GEMINI)
+    }
+
+    fun setAiProvider(context: Context, provider: AiProvider) {
+        init(context).edit().putString(KEY_AI_PROVIDER, provider.name).apply()
+    }
+
+    /** The key the user typed. It lives in this app's own private preferences and nowhere else. */
+    fun aiKey(context: Context): String = init(context).getString(KEY_AI_KEY, "").orEmpty()
+
+    fun setAiKey(context: Context, key: String) {
+        init(context).edit().putString(KEY_AI_KEY, key.trim()).apply()
+    }
+
+    fun aiModel(context: Context): String {
+        val stored = init(context).getString(KEY_AI_MODEL, "").orEmpty()
+        if (stored.isNotBlank()) return stored
+        return if (aiProvider(context) == AiProvider.GEMINI) DEFAULT_GEMINI_MODEL else DEFAULT_OPENAI_MODEL
+    }
+
+    fun setAiModel(context: Context, model: String) {
+        init(context).edit().putString(KEY_AI_MODEL, model.trim()).apply()
+    }
+
+    fun aiEndpoint(context: Context): String {
+        val stored = init(context).getString(KEY_AI_ENDPOINT, "").orEmpty()
+        return stored.ifBlank { DEFAULT_OPENAI_ENDPOINT }
+    }
+
+    fun setAiEndpoint(context: Context, endpoint: String) {
+        init(context).edit().putString(KEY_AI_ENDPOINT, endpoint.trim()).apply()
+    }
+
+    fun hasAiKey(context: Context): Boolean = aiKey(context).isNotBlank()
 
     fun setOverlayBackground(context: Context, value: Boolean) {
         init(context).edit().putBoolean(KEY_OVERLAY, value).apply()
