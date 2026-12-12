@@ -64,7 +64,7 @@ object TranslateSettings {
 
     fun isEnabled(context: Context): Boolean = init(context).getBoolean(KEY_ENABLED, false)
 
-    enum class Font { SYSTEM, ALMARAI, AMIRI, NOTO_NASKH, USER }
+    enum class Font { SYSTEM, ALMARAI, AMIRI, NOTO_NASKH, SCHEHERAZADE, USER }
 
     enum class Size(val scale: Float) {
         SMALL(0.85f),
@@ -97,6 +97,7 @@ object TranslateSettings {
             Font.ALMARAI -> loadTypeface(context, "fonts/almarai_bold.ttf")
             Font.AMIRI -> loadTypeface(context, "fonts/amiri_bold.ttf")
             Font.NOTO_NASKH -> loadTypeface(context, "fonts/noto_naskh_bold.ttf")
+            Font.SCHEHERAZADE -> loadTypeface(context, "fonts/scheherazade_bold.ttf")
             Font.USER -> userFontFile(context).takeIf { it.isFile }?.let { file ->
                 runCatching { android.graphics.Typeface.createFromFile(file) }.getOrNull()
             } ?: android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)

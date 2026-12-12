@@ -155,6 +155,14 @@ private fun TranslateSettingsScreen(activity: ComponentActivity) {
             TranslateSettings.setFont(activity, fontChoice)
         }
         EngineChoice(
+            title = "Scheherazade New",
+            subtitle = "A second naskh face, roomier and a little more traditional.",
+            selected = fontChoice == TranslateSettings.Font.SCHEHERAZADE,
+        ) {
+            fontChoice = TranslateSettings.Font.SCHEHERAZADE
+            TranslateSettings.setFont(activity, fontChoice)
+        }
+        EngineChoice(
             title = "Noto Naskh",
             subtitle = "Closest to Adobe Arabic in feel, and the steadiest at small sizes.",
             selected = fontChoice == TranslateSettings.Font.NOTO_NASKH,
@@ -246,6 +254,7 @@ private fun TranslateSettingsScreen(activity: ComponentActivity) {
                 TranslateSettings.Font.ALMARAI to "fonts/almarai_bold.ttf",
                 TranslateSettings.Font.AMIRI to "fonts/amiri_bold.ttf",
                 TranslateSettings.Font.NOTO_NASKH to "fonts/noto_naskh_bold.ttf",
+                TranslateSettings.Font.SCHEHERAZADE to "fonts/scheherazade_bold.ttf",
             )
         }
         val previewOptions = TranslateSettings.Font.entries.filter {

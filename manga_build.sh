@@ -229,7 +229,7 @@ git commit -q -m "log a recovered page failure instead of showing it"
 ### r26: the font and size of the translated Arabic are his choice
 python3 lite/r26_translation_fix.py
 mkdir -p app/src/main/assets/fonts
-cp lite/fonts/almarai_bold.ttf lite/fonts/amiri_bold.ttf lite/fonts/noto_naskh_bold.ttf app/src/main/assets/fonts/
+cp lite/fonts/almarai_bold.ttf lite/fonts/amiri_bold.ttf lite/fonts/noto_naskh_bold.ttf lite/fonts/scheherazade_bold.ttf app/src/main/assets/fonts/
 git add -A
 git commit -q -m "add the Arabic font and size choice for the translation"
 
