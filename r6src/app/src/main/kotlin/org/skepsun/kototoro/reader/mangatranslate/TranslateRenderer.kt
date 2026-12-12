@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
@@ -18,10 +19,11 @@ import kotlin.math.min
  * Every rectangle arriving here is normalized to the page bitmap (0..1 on both axes), which is the
  * same bitmap this draws on, so the boxes and the text can never be in two different spaces.
  *
- * Legibility comes first: the text never shrinks below [MIN_TEXT_SIZE], lines are only broken
- * between words, and the box grows (a little past the bubble if it has to) rather than squashing or
- * clipping the text. A block that cannot be laid out legibly is skipped and left as the original, so
- * a gap is the worst case instead of a row of dots.
+ * Two rules keep the page readable. Boxes that overlap or touch are merged into one before anything
+ * is drawn, because two boxes over the same spot used to cover each other's text with an opaque
+ * patch. And every patch is painted before every line of text, so a patch can never sit on top of a
+ * translation. Text is never squeezed below [MIN_TEXT_SIZE], never broken inside a word, and a block
+ * that cannot be laid out legibly is left as the original rather than drawn as dots.
  */
 object TranslateRenderer {
 
@@ -38,12 +40,22 @@ object TranslateRenderer {
         val lastTextSize: Float,
     )
 
+    private class Group(val rect: RectF, val blocks: MutableList<TranslateBlock>) {
+        val text: String
+            get() = blocks
+                .sortedWith(compareBy({ it.top }, { -it.right }))
+                .joinToString(" ") { it.translated.trim() }
+                .replace(Regex("\\s+"), " ")
+                .trim()
+    }
+
     private class Placed(
         val layout: StaticLayout,
         val left: Float,
         val top: Float,
         val right: Float,
         val bottom: Float,
+        val pad: Float,
         val size: Float,
     )
 
@@ -54,50 +66,47 @@ object TranslateRenderer {
             color = Color.WHITE
             alpha = 255
         }
-        var drawn = 0
+        val groups = merge(blocks, output.width, output.height)
+        val placed = ArrayList<Placed>(groups.size)
+        for (group in groups) {
+            val pad = max(3f, min(group.rect.width(), group.rect.height()) * 0.05f)
+            val item = layoutBlock(group.text, group.rect, pad) ?: continue
+            placed += item
+        }
+        // Every patch first: a patch can then never cover a translation drawn before it.
+        if (fillBackground) {
+            for (item in placed) {
+                val patchLeft = max(0f, item.left - item.pad * 0.5f)
+                val patchTop = max(0f, item.top - item.pad * 0.5f)
+                val patchRight = min(output.width.toFloat(), item.right + item.pad * 0.5f)
+                val patchBottom = min(output.height.toFloat(), item.bottom + item.pad * 0.5f)
+                val radius = min(patchRight - patchLeft, patchBottom - patchTop) * 0.18f
+                canvas.drawRoundRect(patchLeft, patchTop, patchRight, patchBottom, radius, radius, background)
+            }
+        }
         var lastLeft = 0
         var lastTop = 0
         var lastRight = 0
         var lastBottom = 0
         var lastSize = 0f
-        for (block in blocks) {
-            if (block.translated.isBlank()) continue
-            val left = block.left * output.width
-            val top = block.top * output.height
-            val right = block.right * output.width
-            val bottom = block.bottom * output.height
-            val width = right - left
-            val height = bottom - top
-            if (width < 12f || height < 12f) continue
-            val pad = max(3f, min(width, height) * 0.05f)
-            // Laid out before anything is painted: a block that cannot be read stays as it was.
-            val placed = layoutBlock(block.translated, left, top, right, bottom, pad) ?: continue
-            if (fillBackground) {
-                val patchLeft = max(0f, placed.left - pad * 0.5f)
-                val patchTop = max(0f, placed.top - pad * 0.5f)
-                val patchRight = min(output.width.toFloat(), placed.right + pad * 0.5f)
-                val patchBottom = min(output.height.toFloat(), placed.bottom + pad * 0.5f)
-                val radius = min(patchRight - patchLeft, patchBottom - patchTop) * 0.18f
-                canvas.drawRoundRect(patchLeft, patchTop, patchRight, patchBottom, radius, radius, background)
-            }
-            val boxHeight = placed.bottom - placed.top
-            val offsetY = placed.top + pad + max(0f, (boxHeight - 2 * pad - placed.layout.height) / 2f)
+        for (item in placed) {
+            val boxHeight = item.bottom - item.top
+            val offsetY = item.top + item.pad + max(0f, (boxHeight - 2 * item.pad - item.layout.height) / 2f)
             canvas.save()
-            canvas.translate(placed.left + pad, offsetY)
-            placed.layout.draw(canvas)
+            canvas.translate(item.left + item.pad, offsetY)
+            item.layout.draw(canvas)
             canvas.restore()
-            drawn++
-            lastLeft = placed.left.toInt()
-            lastTop = placed.top.toInt()
-            lastRight = placed.right.toInt()
-            lastBottom = placed.bottom.toInt()
-            lastSize = placed.size
+            lastLeft = item.left.toInt()
+            lastTop = item.top.toInt()
+            lastRight = item.right.toInt()
+            lastBottom = item.bottom.toInt()
+            lastSize = item.size
         }
         return output to Report(
             pageWidth = output.width,
             pageHeight = output.height,
-            drawn = drawn,
-            total = blocks.size,
+            drawn = placed.size,
+            total = groups.size,
             lastLeft = lastLeft,
             lastTop = lastTop,
             lastRight = lastRight,
@@ -107,19 +116,63 @@ object TranslateRenderer {
     }
 
     /**
-     * Fits [text] into the box at the largest size at or above [MIN_TEXT_SIZE], growing the box
+     * Boxes that overlap or touch become one box with their texts joined, so two patches can never
+     * be drawn over the same line. Chains are merged until nothing overlaps.
+     */
+    private fun merge(blocks: List<TranslateBlock>, pageWidth: Int, pageHeight: Int): List<Group> {
+        val groups = ArrayList<Group>()
+        for (block in blocks) {
+            if (block.translated.isBlank()) continue
+            val rect = RectF(
+                block.left * pageWidth,
+                block.top * pageHeight,
+                block.right * pageWidth,
+                block.bottom * pageHeight,
+            )
+            if (rect.width() < 12f || rect.height() < 12f) continue
+            val touching = ArrayList<Group>()
+            for (group in groups) {
+                if (RectF.intersects(group.rect, rect)) touching += group
+            }
+            if (touching.isEmpty()) {
+                groups += Group(rect, mutableListOf(block))
+            } else {
+                val first = touching.first()
+                first.rect.union(rect)
+                first.blocks += block
+                for (other in touching.drop(1)) {
+                    first.rect.union(other.rect)
+                    first.blocks += other.blocks
+                    groups.remove(other)
+                }
+            }
+        }
+        var changed = true
+        while (changed) {
+            changed = false
+            outer@ for (i in groups.indices) {
+                for (j in i + 1 until groups.size) {
+                    if (RectF.intersects(groups[i].rect, groups[j].rect)) {
+                        groups[i].rect.union(groups[j].rect)
+                        groups[i].blocks += groups[j].blocks
+                        groups.removeAt(j)
+                        changed = true
+                        break@outer
+                    }
+                }
+            }
+        }
+        return groups
+    }
+
+    /**
+     * Fits [text] into [box] at the largest size at or above [MIN_TEXT_SIZE], growing the box
      * instead of the text shrinking further. Null when even that is not readable.
      */
-    private fun layoutBlock(
-        text: String,
-        left: Float,
-        top: Float,
-        right: Float,
-        bottom: Float,
-        pad: Float,
-    ): Placed? {
-        val boxWidth = right - left
-        val boxHeight = bottom - top
+    private fun layoutBlock(text: String, box: RectF, pad: Float): Placed? {
+        if (text.isBlank()) return null
+        val boxWidth = box.width()
+        val boxHeight = box.height()
         if (boxWidth < 8f || boxHeight < 8f) return null
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
@@ -133,15 +186,15 @@ object TranslateRenderer {
         while (size >= MIN_TEXT_SIZE) {
             paint.textSize = size
             val longestWord = longestWordWidth(text, paint)
-            // One word must never be broken: widen the box for it, and give up if even that is too wide.
+            // One word must never be broken: widen the box for it, and give up if that is too wide.
             if (longestWord + 2 * pad <= maxWidth) {
                 val usedWidth = max(boxWidth, longestWord + 2 * pad + 1f)
                 val layoutWidth = (usedWidth - 2 * pad).toInt().coerceAtLeast(1)
                 val layout = buildLayout(text, paint, layoutWidth)
                 val usedHeight = layout.height + 2 * pad
                 if (usedHeight <= maxHeight) {
-                    val centerX = (left + right) / 2f
-                    val centerY = (top + bottom) / 2f
+                    val centerX = box.centerX()
+                    val centerY = box.centerY()
                     val width = max(boxWidth, usedWidth)
                     val height = max(boxHeight, usedHeight)
                     return Placed(
@@ -150,6 +203,7 @@ object TranslateRenderer {
                         top = centerY - height / 2f,
                         right = centerX + width / 2f,
                         bottom = centerY + height / 2f,
+                        pad = pad,
                         size = size,
                     )
                 }
