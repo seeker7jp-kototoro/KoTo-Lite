@@ -22,6 +22,14 @@ def rep(path, old, new, count=1):
 VM = 'app/src/main/kotlin/org/skepsun/kototoro/details/ui/DetailsViewModel.kt'
 ROOT = 'app/src/main/kotlin/org/skepsun/kototoro/details/ui/pager/chapters/compose/ChaptersScreenRoot.kt'
 
+# 0. the rebuild is declared on the view model the chapter list holds, and implemented by the details one
+rep('app/src/main/kotlin/org/skepsun/kototoro/details/ui/pager/ChaptersPagesViewModel.kt',
+    '    open fun translateChapters(chapterIds: Collection<Long>) = Unit\n',
+    '    open fun translateChapters(chapterIds: Collection<Long>) = Unit\n'
+    '\n'
+    '    /** Rebuilds the translated marks from what is already stored. Overridden by the details view model. */\n'
+    '    open fun rebuildTranslationMarks(chapterIds: Collection<Long>) = Unit\n')
+
 # 1. once after the update, the chapter marks are rebuilt from the pages that are already stored
 rep(VM,
     '    private fun String?.normalizedImageUrl(): String? {\n',
@@ -29,7 +37,7 @@ rep(VM,
      * Rebuilds the translated marks of the chapters on screen from the pages already stored, so a
      * chapter translated before the sweep fix shows as translated again without being touched.
      */
-    fun rebuildTranslationMarks(chapterIds: Collection<Long>) {
+    override fun rebuildTranslationMarks(chapterIds: Collection<Long>) {
         if (chapterIds.isEmpty()) return
         if (org.skepsun.kototoro.reader.mangatranslate.TranslateSettings.isRebuildDone(context)) return
         val details = mangaDetails.value ?: return
