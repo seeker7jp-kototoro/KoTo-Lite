@@ -16,7 +16,8 @@ import java.security.MessageDigest
  */
 class TranslateCache(context: Context) {
 
-    private val root = File(context.applicationContext.filesDir, "manga-translate")
+    private val appContext = context.applicationContext
+    private val root = File(appContext.filesDir, "manga-translate")
 
     /** Translations of downloaded chapters live here and are never evicted. */
     private val pinnedRoot = File(root, "pinned")
@@ -67,7 +68,15 @@ class TranslateCache(context: Context) {
         }
     }
 
-    fun write(key: String, blocks: List<TranslateBlock>, bitmap: Bitmap, pinned: Boolean = false): Uri {
+    fun isPinned(key: String): Boolean = File(pinnedRoot, "$key.jpg").isFile && File(pinnedRoot, "$key.json").isFile
+
+    fun write(
+        key: String,
+        blocks: List<TranslateBlock>,
+        bitmap: Bitmap,
+        pinned: Boolean = false,
+        renderStyle: String = TranslateSettings.renderStyle(appContext),
+    ): Uri {
         val dir = if (pinned) pinnedRoot else root
         dir.mkdirs()
         val jpg = File(dir, "$key.jpg")
@@ -76,7 +85,7 @@ class TranslateCache(context: Context) {
         FileOutputStream(jpgPart).use { out -> bitmap.compress(Bitmap.CompressFormat.JPEG, 88, out) }
         jpgPart.renameTo(jpg)
         val jsonPart = File(dir, "$key.json.part")
-        jsonPart.writeText(encode(blocks))
+        jsonPart.writeText(encode(blocks, renderStyle))
         jsonPart.renameTo(json)
         if (!pinned) trim()
         return Uri.fromFile(jpg)
@@ -207,7 +216,7 @@ class TranslateCache(context: Context) {
         }
     }
 
-    private fun encode(blocks: List<TranslateBlock>): String {
+    private fun encode(blocks: List<TranslateBlock>, renderStyle: String): String {
         val arr = JSONArray()
         for (b in blocks) {
             arr.put(
@@ -220,15 +229,16 @@ class TranslateCache(context: Context) {
                     .put("d", b.bottom.toDouble()),
             )
         }
-        return JSONObject().put("v", VERSION).put("rv", RENDER_VERSION).put("blocks", arr).toString()
+        return JSONObject().put("v", VERSION).put("rv", RENDER_VERSION).put("style", renderStyle).put("blocks", arr).toString()
     }
 
     /** Whether this page was drawn by the current renderer, so an old drawing can be replaced. */
     fun isRenderCurrent(key: String): Boolean {
-        val json = File(root, "$key.json").let { if (it.isFile) it else File(pinnedRoot, "$key.json") }
+        val json = File(if (isPinned(key)) pinnedRoot else root, "$key.json")
         if (!json.isFile) return false
         return runCatching {
-            JSONObject(json.readText()).optInt("rv", 1) == RENDER_VERSION
+            val data = JSONObject(json.readText())
+            data.optInt("rv", 1) == RENDER_VERSION && data.optString("style") == TranslateSettings.renderStyle(appContext)
         }.getOrDefault(false)
     }
 

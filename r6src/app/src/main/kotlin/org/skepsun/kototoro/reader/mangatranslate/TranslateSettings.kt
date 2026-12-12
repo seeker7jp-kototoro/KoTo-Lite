@@ -120,6 +120,14 @@ object TranslateSettings {
         init(context).edit().putString(KEY_SIZE, size.name).apply()
     }
 
+    fun renderStyle(context: Context): String {
+        val chosen = font(context)
+        val fontRevision = if (chosen == Font.USER) {
+            init(context).getString("user_font_revision", "legacy") ?: "legacy"
+        } else "built-in"
+        return "${chosen.name}:${size(context).name}:$fontRevision"
+    }
+
     /** The typeface for the chosen font, loaded once per process. */
     fun typeface(context: Context): android.graphics.Typeface {
         val chosen = font(context)
@@ -181,7 +189,8 @@ object TranslateSettings {
                 java.nio.file.StandardCopyOption.ATOMIC_MOVE,
                 java.nio.file.StandardCopyOption.REPLACE_EXISTING,
             )
-            prefs.edit().putString(KEY_FONT_URI, uri.toString()).putString(KEY_FONT, Font.USER.name).apply()
+            prefs.edit().putString(KEY_FONT_URI, uri.toString()).putString(KEY_FONT, Font.USER.name)
+                .putString("user_font_revision", java.util.UUID.randomUUID().toString()).apply()
             invalidateTypeface()
             if (previousUri != null && previousUri != uri.toString()) {
                 releaseFontPermission(context, android.net.Uri.parse(previousUri))

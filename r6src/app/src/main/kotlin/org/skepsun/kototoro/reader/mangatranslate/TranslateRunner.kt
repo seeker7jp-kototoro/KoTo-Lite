@@ -127,6 +127,36 @@ object TranslateRunner {
         return done
     }
 
+    /** Reuses saved translations on reopen after a font or size change, including offline. */
+    suspend fun refreshSavedDrawing(context: Context, pageId: Long, original: Uri) = withContext(Dispatchers.IO) {
+        if (autoPaused || !TranslateSettings.isEnabled(context)) return@withContext
+        val overlay = TranslateSettings.isOverlayBackground(context)
+        val store = cache(context)
+        val aiKey = aiConfig(context)?.let { store.key(pageId, overlay, aiTag(it)) }
+        val fastKey = store.key(pageId, overlay, FAST_TAG)
+        val key = aiKey?.takeIf { store.read(it) != null } ?: fastKey
+        if (store.isRenderCurrent(key)) return@withContext
+        val hit = store.read(key) ?: return@withContext
+        if (hit.first.isEmpty()) return@withContext
+        val source = decode(context, original) ?: return@withContext
+        try {
+            val style = TranslateSettings.renderStyle(context)
+            val (image, _) = TranslateRenderer.render(
+                source, hit.first, overlay, TranslateSettings.typeface(context), TranslateSettings.size(context).scale,
+            )
+            try {
+                if (TranslateSettings.renderStyle(context) == style) {
+                    val uri = store.write(key, hit.first, image, pinned = store.isPinned(key), renderStyle = style)
+                    TranslateStore.set(pageId, TranslateState.Done(hit.first, uri))
+                }
+            } finally {
+                if (image !== source) image.recycle()
+            }
+        } finally {
+            source.recycle()
+        }
+    }
+
     /** The uri the reader should draw for this page, translated when we have it and it is readable. */
     fun translatedUri(context: Context, pageId: Long): Uri? {
         if (autoPaused || !TranslateSettings.isEnabled(context)) return null
@@ -320,6 +350,7 @@ object TranslateRunner {
         pinned: Boolean,
     ) {
         val store = cache(context)
+        val style = TranslateSettings.renderStyle(context)
         val (rendered, report) = TranslateRenderer.render(
             source,
             blocks,
@@ -332,7 +363,7 @@ object TranslateRunner {
                 "drawn=${report.drawn}/${report.total} size=${report.lastTextSize.roundToInt()} " +
                 "rect=${report.lastLeft},${report.lastTop},${report.lastRight},${report.lastBottom}",
         )
-        val uri = store.write(key, blocks, rendered, pinned)
+        val uri = store.write(key, blocks, rendered, pinned, style)
         if (rendered !== source) rendered.recycle()
         state.value = TranslateState.Done(blocks, uri)
         TranslateStore.record("done page=$pageId blocks=${blocks.size} $tag")

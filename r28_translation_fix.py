@@ -53,6 +53,20 @@ rep(DETAILS,
     '                            notify = ordered.size == 1,\n'
     '                            mangaId = details.id,\n')
 
+# Redraw saved translation blocks before choosing a cached JPEG; failures leave the old drawing intact.
+PIPELINE = 'app/src/main/kotlin/org/skepsun/kototoro/reader/ui/compose/ComposeReaderImagePipeline.kt'
+rep(PIPELINE,
+    '            var shown = org.skepsun.kototoro.reader.mangatranslate.TranslateRunner\n',
+    '            try {\n'
+    '                org.skepsun.kototoro.reader.mangatranslate.TranslateRunner\n'
+    '                    .refreshSavedDrawing(context, page.id, display)\n'
+    '            } catch (e: CancellationException) {\n'
+    '                throw e\n'
+    '            } catch (_: Exception) {\n'
+    '                // Keep the prior drawing (or original page) when a local redraw fails.\n'
+    '            }\n'
+    '            var shown = org.skepsun.kototoro.reader.mangatranslate.TranslateRunner\n')
+
 # 2. versionCode 1313 (r27) -> 1314
 rep(GRADLE, '\t\tversionCode = 1313', '\t\tversionCode = 1314')
 
