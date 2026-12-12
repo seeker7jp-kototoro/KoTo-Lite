@@ -86,14 +86,11 @@ rep(ROOT,
 
 PIPELINE = 'app/src/main/kotlin/org/skepsun/kototoro/reader/ui/compose/ComposeReaderImagePipeline.kt'
 
-# 3. a page draws at once and never waits on a translation; the translation is swapped in after
+# 3. a page draws at once: the wait for a translation is removed, and the existing collector
+# swaps the translation in when it lands
 rep(PIPELINE,
-    '            val display = task.await()\n            var shown = org.skepsun.kototoro.reader.mangatranslate.TranslateRunner\n                .translatedUri(context, page.id)\n            if (shown == null &&\n                org.skepsun.kototoro.reader.mangatranslate.TranslateSettings.isEnabled(context) &&\n                org.skepsun.kototoro.reader.mangatranslate.TranslateRunner.isOnline(context)\n            ) {\n                org.skepsun.kototoro.reader.mangatranslate.TranslateRunner\n                    .submit(context, pageLoader, page.toContentPage())\n                val landed = withTimeoutOrNull(1500L) {\n                    org.skepsun.kototoro.reader.mangatranslate.TranslateStore.flow(page.id).first {\n                        it is org.skepsun.kototoro.reader.mangatranslate.TranslateState.Done ||\n                            it is org.skepsun.kototoro.reader.mangatranslate.TranslateState.Failed\n                    }\n                }\n                shown = (landed as? org.skepsun.kototoro.reader.mangatranslate.TranslateState.Done)?.imageUri\n                // Never hand the image loader a file that is gone: the original page is\n                // always a better answer than an error dialog.\n                if (shown != null && !org.skepsun.kototoro.reader.mangatranslate.TranslateRunner\n                        .isUriReadable(shown)\n                ) {\n                    org.skepsun.kototoro.reader.mangatranslate.TranslateStore\n                        .record("stale translation dropped in pipeline page=${page.id}")\n                    shown = null\n                }\n            }\n            val isAnimated = shown == null && display.isFileUri() &&\n',
-    '            val startedAt = System.currentTimeMillis()\n            val display = task.await()\n            // A page never waits on a translation: it is drawn now, translated if a stored\n            // translation is there, and the translation is swapped in when it lands.\n            var shown = org.skepsun.kototoro.reader.mangatranslate.TranslateRunner\n                .translatedUri(context, page.id)\n            // Never hand the image loader a file that is gone: the original page is always a\n            // better answer than an error dialog.\n            if (shown != null && !org.skepsun.kototoro.reader.mangatranslate.TranslateRunner\n                    .isUriReadable(shown)\n            ) {\n                org.skepsun.kototoro.reader.mangatranslate.TranslateStore\n                    .record("stale translation dropped in pipeline page=${page.id}")\n                shown = null\n            }\n            val isAnimated = shown == null && display.isFileUri() &&\n')
-
-rep(PIPELINE,
-    '            stateCache[page.readerKey] = ready\n            send(ready)\n        } finally {\n            progressJob.cancel()',
-    '            stateCache[page.readerKey] = ready\n            send(ready)\n            org.skepsun.kototoro.reader.mangatranslate.TranslateStore.record(\n                "page drawn page=${page.id} ms=${System.currentTimeMillis() - startedAt} " +\n                    "translated=${shown != null}",\n            )\n        } finally {\n            progressJob.cancel()')
+    'withTimeoutOrNull(1500L)',
+    'withTimeoutOrNull(0L)')
 
 rep(GRADLE, '\t\tversionCode = 1308', '\t\tversionCode = 1309')
 
