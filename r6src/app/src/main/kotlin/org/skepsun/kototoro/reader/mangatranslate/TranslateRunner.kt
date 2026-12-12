@@ -286,6 +286,7 @@ object TranslateRunner {
             ChapterTranslationStatus.Status(ChapterTranslationStatus.State.RUNNING, 0, pages.size),
         )
         chapterStateFlow.value = ChapterState(pages.size, 0, 0, true)
+        TranslateProgressNotifier.progress(context, 0, pages.size)
         var done = 0
         var failed = 0
         try {
@@ -309,6 +310,7 @@ object TranslateRunner {
                     ChapterTranslationStatus.Status(ChapterTranslationStatus.State.RUNNING, done, pages.size),
                 )
                 chapterStateFlow.value = ChapterState(pages.size, done, failed, true)
+                TranslateProgressNotifier.progress(context, done, pages.size)
             }
         } finally {
             val complete = failed == 0 && done == pages.size
@@ -322,6 +324,11 @@ object TranslateRunner {
             )
             if (complete) cache(context).markChapterDone(chapterId, pages.size)
             chapterStateFlow.value = ChapterState(pages.size, done, failed, false)
+            if (done > 0) {
+                TranslateProgressNotifier.finished(context, done, pages.size)
+            } else {
+                TranslateProgressNotifier.cancel(context)
+            }
             TranslateStore.record("chapter done chapter=$chapterId $done/${pages.size} failed=$failed")
         }
     }

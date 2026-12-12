@@ -176,6 +176,11 @@ python3 lite/r15_translation_fix.py
 git add -A
 git commit -q -m "translate chapters from the chapter list"
 
+### r16: the chapter-list translate switch, and progress in the status bar
+python3 lite/r16_translation_fix.py
+git add -A
+git commit -q -m "wire the translate switch and add the progress notification"
+
 ### Keep only Arabic and English resources
 cat > /tmp/loc.py <<'PYEOF'
 import re
