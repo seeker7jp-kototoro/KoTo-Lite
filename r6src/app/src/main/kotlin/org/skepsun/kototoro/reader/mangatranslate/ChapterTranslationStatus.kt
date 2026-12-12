@@ -57,7 +57,10 @@ object ChapterTranslationStatus {
         if (chapterIds.isEmpty()) return
         val cache = TranslateCache(context.applicationContext)
         for (chapterId in chapterIds) {
-            if (isDone(chapterId) || !checking.add(chapterId)) continue
+            // A chapter that is being translated right now keeps its running state: reconciliation
+            // only fills in what nothing else is tracking.
+            val live = state.value[chapterId]?.state == State.RUNNING
+            if (live || isDone(chapterId) || !checking.add(chapterId)) continue
             scope.launch {
                 try {
                     val pages = cache.manifest(chapterId) ?: return@launch

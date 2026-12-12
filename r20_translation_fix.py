@@ -8,6 +8,7 @@ import sys
 
 CARD = 'app/src/main/kotlin/org/skepsun/kototoro/details/ui/pager/chapters/compose/ChapterItemCard.kt'
 QUEUE = 'app/src/main/kotlin/org/skepsun/kototoro/details/ui/DetailsViewModel.kt'
+ROOT = 'app/src/main/kotlin/org/skepsun/kototoro/details/ui/pager/chapters/compose/ChaptersScreenRoot.kt'
 GRADLE = 'app/build.gradle'
 
 
@@ -38,6 +39,18 @@ def rep(path, old, new, count=1):
 rep(CARD,
     '                    if (progress != null && progress > 0f && !item.isTranslated) {\n',
     '                    if (progress != null && !item.isTranslated) {\n')
+
+# 1a. the running state keeps its progress, which is what draws the ring; only a finished chapter
+# drops it, because the badge and the marker replace it
+rep(ROOT,
+    '                        translationProgress = if (\n'
+    '                            status.state == '
+    'org.skepsun.kototoro.reader.mangatranslate.ChapterTranslationStatus.State.PARTIAL\n'
+    '                        ) {\n',
+    '                        translationProgress = if (\n'
+    '                            status.state != '
+    'org.skepsun.kototoro.reader.mangatranslate.ChapterTranslationStatus.State.DONE\n'
+    '                        ) {\n')
 
 # 1b. one mark per row: the shared card stops drawing its own translated chip, because the row's
 # translate control already carries the state and the two sat side by side
