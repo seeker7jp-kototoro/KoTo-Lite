@@ -206,6 +206,11 @@ python3 lite/r21_translation_fix.py
 git add -A
 git commit -q -m "draw the translation legibly and leave unreadable blocks alone"
 
+### r22: the translation fits inside its box at the earlier size
+python3 lite/r22_translation_fix.py
+git add -A
+git commit -q -m "keep the translation inside its box at the earlier size"
+
 ### Keep only Arabic and English resources
 cat > /tmp/loc.py <<'PYEOF'
 import re

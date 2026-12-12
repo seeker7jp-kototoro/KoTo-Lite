@@ -93,6 +93,8 @@ object TranslateRenderer {
             val boxHeight = item.bottom - item.top
             val offsetY = item.top + item.pad + max(0f, (boxHeight - 2 * item.pad - item.layout.height) / 2f)
             canvas.save()
+            // The text stays inside its box, always.
+            canvas.clipRect(item.left, item.top, item.right, item.bottom)
             canvas.translate(item.left + item.pad, offsetY)
             item.layout.draw(canvas)
             canvas.restore()
@@ -166,8 +168,9 @@ object TranslateRenderer {
     }
 
     /**
-     * Fits [text] into [box] at the largest size at or above [MIN_TEXT_SIZE], growing the box
-     * instead of the text shrinking further. Null when even that is not readable.
+     * Fits [text] inside [box] at the largest readable size: shrink first, keep the smallest
+     * readable size and clip inside the box as the second resort, and give up only when even one
+     * word cannot fit the width, because that is what turns Arabic into dots.
      */
     private fun layoutBlock(text: String, box: RectF, pad: Float): Placed? {
         if (text.isBlank()) return null
@@ -180,38 +183,41 @@ object TranslateRenderer {
             typeface = Typeface.create("sans-serif", Typeface.NORMAL)
             isSubpixelText = true
         }
-        val maxWidth = boxWidth * MAX_OVERFLOW_X
-        val maxHeight = boxHeight * MAX_OVERFLOW_Y
-        var size = min(boxHeight * 0.85f, MAX_TEXT_SIZE).coerceAtLeast(MIN_TEXT_SIZE)
+        val innerWidth = boxWidth - 2 * pad
+        val innerHeight = boxHeight - 2 * pad
+        if (innerWidth < 8f || innerHeight < 8f) return null
+        val layoutWidth = innerWidth.toInt().coerceAtLeast(1)
+        var size = min(innerHeight * 0.8f, MAX_TEXT_SIZE).coerceAtLeast(MIN_TEXT_SIZE)
+        var fallback: Placed? = null
         while (size >= MIN_TEXT_SIZE) {
             paint.textSize = size
-            val longestWord = longestWordWidth(text, paint)
-            // One word must never be broken: widen the box for it, and give up if that is too wide.
-            if (longestWord + 2 * pad <= maxWidth) {
-                val usedWidth = max(boxWidth, longestWord + 2 * pad + 1f)
-                val layoutWidth = (usedWidth - 2 * pad).toInt().coerceAtLeast(1)
+            // A word that does not fit the width would be broken letter by letter: that is the dots.
+            if (longestWordWidth(text, paint) <= innerWidth) {
                 val layout = buildLayout(text, paint, layoutWidth)
-                val usedHeight = layout.height + 2 * pad
-                if (usedHeight <= maxHeight) {
-                    val centerX = box.centerX()
-                    val centerY = box.centerY()
-                    val width = max(boxWidth, usedWidth)
-                    val height = max(boxHeight, usedHeight)
-                    return Placed(
-                        layout = layout,
-                        left = centerX - width / 2f,
-                        top = centerY - height / 2f,
-                        right = centerX + width / 2f,
-                        bottom = centerY + height / 2f,
-                        pad = pad,
-                        size = size,
-                    )
+                if (layout.height <= innerHeight) {
+                    return place(layout, box, pad, size)
                 }
+                // The smallest readable size is kept and clipped to the box rather than shrinking on.
+                if (size <= MIN_TEXT_SIZE + 0.5f) {
+                    fallback = place(layout, box, pad, size)
+                }
+            } else if (size <= MIN_TEXT_SIZE + 0.5f) {
+                return null
             }
             size -= max(1f, size * 0.06f)
         }
-        return null
+        return fallback
     }
+
+    private fun place(layout: StaticLayout, box: RectF, pad: Float, size: Float): Placed = Placed(
+        layout = layout,
+        left = box.left,
+        top = box.top,
+        right = box.right,
+        bottom = box.bottom,
+        pad = pad,
+        size = size,
+    )
 
     private fun longestWordWidth(text: String, paint: TextPaint): Float {
         var longest = 0f
@@ -235,11 +241,7 @@ object TranslateRenderer {
         return builder.build()
     }
 
-    /** Never smaller than this: below it Arabic turns into dots and dashes. */
+    /** The size range: below the minimum Arabic turns into dots, above the maximum it looks shouted. */
     private const val MIN_TEXT_SIZE = 12f
-    private const val MAX_TEXT_SIZE = 96f
-
-    /** How far a box may grow past the bubble before the block is left untranslated. */
-    private const val MAX_OVERFLOW_X = 1.3f
-    private const val MAX_OVERFLOW_Y = 2f
+    private const val MAX_TEXT_SIZE = 44f
 }
