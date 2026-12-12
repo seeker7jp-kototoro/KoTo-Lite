@@ -52,7 +52,7 @@ class TranslateSettingsActivity : ComponentActivity() {
 
 @Composable
 private fun TranslateSettingsScreen(activity: ComponentActivity) {
-    var enabled by remember { mutableStateOf(TranslateSettings.isEnabledGlobally(activity)) }
+    var enabled by remember { mutableStateOf(TranslateSettings.isEnabled(activity)) }
     var auto by remember { mutableStateOf(TranslateSettings.isAuto(activity)) }
     var prefetch by remember { mutableStateOf(TranslateSettings.prefetchCount(activity)) }
     var overlay by remember { mutableStateOf(TranslateSettings.isOverlayBackground(activity)) }
@@ -95,21 +95,6 @@ private fun TranslateSettingsScreen(activity: ComponentActivity) {
         ) { value ->
             enabled = value
             TranslateSettings.setEnabled(activity, value)
-        }
-        val currentManga = remember { TranslateSettings.currentMangaId(activity) }
-        if (currentManga != 0L) {
-            var excluded by remember {
-                mutableStateOf(TranslateSettings.isMangaExcluded(activity, currentManga))
-            }
-            SettingRow(
-                title = "لا تترجم هذا المانجا",
-                subtitle = "Keep this title untranslated even when translation is on.",
-                checked = excluded,
-                enabled = enabled,
-            ) { value ->
-                excluded = value
-                TranslateSettings.setMangaExcluded(activity, currentManga, value)
-            }
         }
         SettingRow(
             title = "ترجمة تلقائية",
@@ -214,26 +199,29 @@ private fun TranslateSettingsScreen(activity: ComponentActivity) {
             sizeChoice = TranslateSettings.Size.LARGE
             TranslateSettings.setSize(activity, sizeChoice)
         }
-        val hasUserFont = remember(fontChoice) { TranslateSettings.hasUserFont(activity) }
+        var userFontRevision by remember { mutableStateOf(0) }
+        var fontImportStatus by remember { mutableStateOf("") }
+        var importingFont by remember { mutableStateOf(false) }
+        var showFontLicences by remember { mutableStateOf(false) }
+        val hasUserFont = remember(userFontRevision) { TranslateSettings.hasUserFont(activity) }
         val pickFontFile = androidx.activity.compose.rememberLauncherForActivityResult(
             androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
         ) { uri ->
             if (uri != null) {
-                val imported = runCatching {
-                    activity.contentResolver.openInputStream(uri)?.use { input ->
-                        TranslateSettings.userFontFile(activity).outputStream()
-                            .use { output -> input.copyTo(output) }
+                importingFont = true
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        runCatching { TranslateSettings.importUserFont(activity, uri) }
                     }
-                    android.graphics.Typeface.createFromFile(TranslateSettings.userFontFile(activity))
-                }.isSuccess
-                if (imported) {
-                    TranslateSettings.invalidateTypeface()
-                    fontChoice = TranslateSettings.Font.USER
-                    TranslateSettings.setFont(activity, fontChoice)
-                } else {
-                    runCatching { TranslateSettings.userFontFile(activity).delete() }
-                    TranslateSettings.invalidateTypeface()
-                    TranslateStore.record("font import failed: the file is not a font the phone can read")
+                    importingFont = false
+                    if (result.isSuccess) {
+                        fontChoice = TranslateSettings.Font.USER
+                        userFontRevision++
+                        fontImportStatus = "تم تحميل خطك."
+                    } else {
+                        fontImportStatus = "تعذّر تحميل هذا الخط. لم يتغيّر خطك السابق."
+                        TranslateStore.record("font import failed, previous font kept")
+                    }
                 }
             }
         }
@@ -246,7 +234,7 @@ private fun TranslateSettingsScreen(activity: ComponentActivity) {
             },
             selected = fontChoice == TranslateSettings.Font.USER,
         ) {
-            pickFontFile.launch(arrayOf("*/*"))
+            if (!importingFont) pickFontFile.launch(arrayOf("*/*"))
         }
         if (hasUserFont) {
             EngineChoice(
@@ -254,10 +242,32 @@ private fun TranslateSettingsScreen(activity: ComponentActivity) {
                 subtitle = "Forget the font you picked and go back to the system font.",
                 selected = false,
             ) {
-                TranslateSettings.clearUserFont(activity)
-                TranslateSettings.invalidateTypeface()
-                fontChoice = TranslateSettings.font(activity)
+                if (!importingFont) {
+                    TranslateSettings.clearUserFont(activity)
+                    fontChoice = TranslateSettings.font(activity)
+                    userFontRevision++
+                    fontImportStatus = ""
+                }
             }
+        }
+        if (fontImportStatus.isNotEmpty()) Text(fontImportStatus, style = MaterialTheme.typography.bodySmall)
+        androidx.compose.material3.TextButton(onClick = { showFontLicences = true }) {
+            Text("تراخيص الخطوط المضمّنة (SIL Open Font License 1.1)")
+        }
+        if (showFontLicences) {
+            val text = remember {
+                listOf("almarai", "amiri", "notonaskharabic", "scheherazade").joinToString("\n\n") { face ->
+                    activity.assets.open("fonts/licenses/$face.txt").bufferedReader().use { it.readText() }
+                }
+            }
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showFontLicences = false },
+                title = { Text("تراخيص الخطوط") },
+                text = { Text(text, modifier = Modifier.verticalScroll(rememberScrollState())) },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(onClick = { showFontLicences = false }) { Text("إغلاق") }
+                },
+            )
         }
         Text(
             "معاينة كل الخطوط",
@@ -273,10 +283,10 @@ private fun TranslateSettingsScreen(activity: ComponentActivity) {
             )
         }
         val previewOptions = TranslateSettings.Font.entries.filter {
-            it != TranslateSettings.Font.USER || TranslateSettings.hasUserFont(activity)
+            it != TranslateSettings.Font.USER || hasUserFont
         }
         previewOptions.forEach { option ->
-            val family = remember(option) {
+            val family = remember(option, userFontRevision) {
                 val path = assetFonts[option]
                 if (option == TranslateSettings.Font.USER) {
                     runCatching {

@@ -230,6 +230,8 @@ git commit -q -m "log a recovered page failure instead of showing it"
 python3 lite/r26_translation_fix.py
 mkdir -p app/src/main/assets/fonts
 cp lite/fonts/almarai_bold.ttf lite/fonts/amiri_bold.ttf lite/fonts/noto_naskh_bold.ttf lite/fonts/scheherazade_bold.ttf app/src/main/assets/fonts/
+mkdir -p app/src/main/assets/fonts/licenses
+cp lite/fonts/{almarai,amiri,notonaskharabic,scheherazade}.txt app/src/main/assets/fonts/licenses/
 git add -A
 git commit -q -m "add the Arabic font and size choice for the translation"
 
@@ -237,11 +239,6 @@ git commit -q -m "add the Arabic font and size choice for the translation"
 python3 lite/r27_translation_fix.py
 git add -A
 git commit -q -m "let him pick a font file from his storage"
-
-### r28: a manga that is already Arabic is left alone
-python3 lite/r28_translation_fix.py
-git add -A
-git commit -q -m "skip pages that are already Arabic and let a title be excluded"
 
 ### Keep only Arabic and English resources
 cat > /tmp/loc.py <<'PYEOF'

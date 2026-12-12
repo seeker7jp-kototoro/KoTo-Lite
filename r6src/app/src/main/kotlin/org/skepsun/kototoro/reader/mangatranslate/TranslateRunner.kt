@@ -243,12 +243,6 @@ object TranslateRunner {
                 bitmap = page_
                 val blocks = reuseBlocks ?: engine.read(page_, TranslateSettings.SOURCE_LANGUAGE)
                 if (blocks.isEmpty()) throw IllegalStateException("no text found on this page")
-                if (isMostlyArabic(blocks)) {
-                    // A page that is already Arabic has nothing to translate: draw it as it is.
-                    state.value = TranslateState.Idle
-                    TranslateStore.record("page already Arabic, skipped page=${page.id}")
-                    return@withPermit
-                }
 
                 if (mode != TranslateEngine.AI) {
                     val fastBlocks = reuseBlocks ?: engine.translateBlocks(
@@ -645,25 +639,6 @@ object TranslateRunner {
             }
         }
     }.getOrNull()
-
-    /** Whether the recognised text is mostly Arabic already, so translating it would only damage it. */
-    private fun isMostlyArabic(blocks: List<TranslateBlock>): Boolean {
-        var arabic = 0
-        var letters = 0
-        for (block in blocks) {
-            for (ch in block.original) {
-                if (!ch.isLetter()) continue
-                letters++
-                val code = ch.code
-                if (code in 0x0600..0x06FF || code in 0x0750..0x077F ||
-                    code in 0xFB50..0xFDFF || code in 0xFE70..0xFEFF
-                ) {
-                    arabic++
-                }
-            }
-        }
-        return letters > 0 && arabic * 2 > letters
-    }
 
     private const val FAST_TAG = "fast"
     private const val AI_PAUSE_MS = 60_000L

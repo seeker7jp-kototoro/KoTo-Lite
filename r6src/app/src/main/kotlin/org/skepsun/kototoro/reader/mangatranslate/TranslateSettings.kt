@@ -43,8 +43,7 @@ object TranslateSettings {
     val enabledFlow: StateFlow<Boolean> = enabledState
 
     private const val KEY_REBUILD_DONE = "translate_marks_rebuilt_v1"
-    private const val KEY_CURRENT_MANGA = "translate_current_manga"
-    private const val KEY_EXCLUDED_MANGA = "translate_excluded_manga"
+    private const val KEY_FONT_URI = "translate_font_uri"
     private const val KEY_FONT = "translate_font"
     private const val KEY_SIZE = "translate_size"
 
@@ -64,34 +63,7 @@ object TranslateSettings {
         }
     }
 
-    /** The global switch, without looking at the title. */
-    fun isEnabledGlobally(context: Context): Boolean = init(context).getBoolean(KEY_ENABLED, false)
-
-    /** Translation on, and this title is not excluded from it. */
-    fun isEnabled(context: Context): Boolean = isEnabledGlobally(context) && !isMangaExcluded(context)
-
-    /** The title the reader last opened, so the per-title switch knows what it refers to. */
-    fun currentMangaId(context: Context): Long = init(context).getLong(KEY_CURRENT_MANGA, 0L)
-
-    fun setCurrentMangaId(context: Context, mangaId: Long) {
-        init(context).edit().putLong(KEY_CURRENT_MANGA, mangaId).apply()
-    }
-
-    fun isMangaExcluded(context: Context): Boolean {
-        val id = currentMangaId(context)
-        if (id == 0L) return false
-        return isMangaExcluded(context, id)
-    }
-
-    fun isMangaExcluded(context: Context, mangaId: Long): Boolean =
-        init(context).getStringSet(KEY_EXCLUDED_MANGA, emptySet())?.contains(mangaId.toString()) == true
-
-    fun setMangaExcluded(context: Context, mangaId: Long, excluded: Boolean) {
-        val prefs = init(context)
-        val current = prefs.getStringSet(KEY_EXCLUDED_MANGA, emptySet())?.toMutableSet() ?: mutableSetOf()
-        if (excluded) current.add(mangaId.toString()) else current.remove(mangaId.toString())
-        prefs.edit().putStringSet(KEY_EXCLUDED_MANGA, current).apply()
-    }
+    fun isEnabled(context: Context): Boolean = init(context).getBoolean(KEY_ENABLED, false)
 
     enum class Font { SYSTEM, ALMARAI, AMIRI, NOTO_NASKH, SCHEHERAZADE, USER }
 
@@ -103,7 +75,9 @@ object TranslateSettings {
 
     fun font(context: Context): Font = runCatching {
         Font.valueOf(init(context).getString(KEY_FONT, Font.SYSTEM.name) ?: Font.SYSTEM.name)
-    }.getOrDefault(Font.SYSTEM)
+    }.getOrDefault(Font.SYSTEM).let {
+        if (it == Font.USER && !hasUserFont(context)) Font.SYSTEM else it
+    }
 
     fun setFont(context: Context, font: Font) {
         init(context).edit().putString(KEY_FONT, font.name).apply()
@@ -141,11 +115,66 @@ object TranslateSettings {
 
     fun hasUserFont(context: Context): Boolean = userFontFile(context).isFile
 
+    private fun releaseFontPermission(context: Context, uri: android.net.Uri) {
+        runCatching {
+            context.contentResolver.releasePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+
+    @Synchronized
+    fun importUserFont(context: Context, uri: android.net.Uri) {
+        val prefs = init(context)
+        val previousUri = prefs.getString(KEY_FONT_URI, null)
+        val resolver = context.contentResolver
+        val flags = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+        val tmp = java.io.File.createTempFile("translate-font-", ".font", context.filesDir)
+        var grantTaken = false
+        try {
+            resolver.takePersistableUriPermission(uri, flags)
+            grantTaken = true
+            (resolver.openInputStream(uri) ?: error("Cannot read font")).use { input ->
+                tmp.outputStream().use { output ->
+                    val buffer = ByteArray(16 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        total += n
+                        require(total <= 64L * 1024 * 1024) { "Font is too large" }
+                        output.write(buffer, 0, n)
+                    }
+                }
+            }
+            requireNotNull(android.graphics.Typeface.Builder(tmp).build())
+            android.graphics.Typeface.createFromFile(tmp)
+            java.nio.file.Files.move(
+                tmp.toPath(), userFontFile(context).toPath(),
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+            )
+            prefs.edit().putString(KEY_FONT_URI, uri.toString()).putString(KEY_FONT, Font.USER.name).apply()
+            invalidateTypeface()
+            if (previousUri != null && previousUri != uri.toString()) {
+                releaseFontPermission(context, android.net.Uri.parse(previousUri))
+            }
+        } catch (e: Exception) {
+            if (grantTaken && previousUri != uri.toString()) releaseFontPermission(context, uri)
+            throw e
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    @Synchronized
     fun clearUserFont(context: Context) {
-        runCatching { userFontFile(context).delete() }
-        if (font(context) == Font.USER) setFont(context, Font.SYSTEM)
-        cachedTypeface = null
-        cachedFont = null
+        val prefs = init(context)
+        val file = userFontFile(context)
+        if (file.exists() && !file.delete()) return
+        prefs.getString(KEY_FONT_URI, null)?.let { releaseFontPermission(context, android.net.Uri.parse(it)) }
+        val editor = prefs.edit().remove(KEY_FONT_URI)
+        if (prefs.getString(KEY_FONT, null) == Font.USER.name) editor.putString(KEY_FONT, Font.SYSTEM.name)
+        editor.apply()
+        invalidateTypeface()
     }
 
     /** Forgets the cached typeface so the next render picks up a new choice. */
