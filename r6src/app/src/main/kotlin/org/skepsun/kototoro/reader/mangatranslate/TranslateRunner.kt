@@ -146,6 +146,42 @@ object TranslateRunner {
         File(path).isFile
     }.getOrDefault(true)
 
+    /**
+     * Restores a chapter's mark from pages that are already stored, without translating anything.
+     * Used once after an update, so a chapter translated before the fix shows as translated again.
+     */
+    fun rebuildChapter(context: Context, chapterId: Long, pageIds: List<Long>) {
+        if (pageIds.isEmpty()) return
+        val store = cache(context)
+        val found = pageIds.count { store.findKey(it) != null }
+        if (found == 0) return
+        store.writeManifest(chapterId, pageIds)
+        if (found == pageIds.size) {
+            for (pageId in pageIds) {
+                store.findKey(pageId)?.let(store::promote)
+            }
+            store.markChapterDone(chapterId, pageIds.size)
+            ChapterTranslationStatus.set(
+                chapterId,
+                ChapterTranslationStatus.Status(
+                    ChapterTranslationStatus.State.DONE,
+                    pageIds.size,
+                    pageIds.size,
+                ),
+            )
+        } else {
+            ChapterTranslationStatus.set(
+                chapterId,
+                ChapterTranslationStatus.Status(
+                    ChapterTranslationStatus.State.PARTIAL,
+                    found,
+                    pageIds.size,
+                ),
+            )
+        }
+        TranslateStore.record("rebuild chapter=$chapterId $found/${pageIds.size}")
+    }
+
     /** Forgets one chapter's translation, so it can be translated again from scratch. */
     fun clearChapter(context: Context, chapterId: Long) {
         val store = cache(context)

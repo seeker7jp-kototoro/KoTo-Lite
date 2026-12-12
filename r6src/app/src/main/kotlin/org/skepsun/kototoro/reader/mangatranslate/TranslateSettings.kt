@@ -42,6 +42,8 @@ object TranslateSettings {
     private val enabledState = MutableStateFlow(false)
     val enabledFlow: StateFlow<Boolean> = enabledState
 
+    private const val KEY_REBUILD_DONE = "translate_marks_rebuilt_v1"
+
     fun init(context: Context): SharedPreferences {
         prefs?.let { return it }
         synchronized(this) {
@@ -59,6 +61,14 @@ object TranslateSettings {
     }
 
     fun isEnabled(context: Context): Boolean = init(context).getBoolean(KEY_ENABLED, false)
+
+    /** Whether the one-off rebuild of chapter marks from the stored pages already ran. */
+    fun isRebuildDone(context: Context): Boolean =
+        init(context).getBoolean(KEY_REBUILD_DONE, false)
+
+    fun setRebuildDone(context: Context) {
+        init(context).edit().putBoolean(KEY_REBUILD_DONE, true).apply()
+    }
 
     fun setEnabled(context: Context, value: Boolean) {
         init(context).edit().putBoolean(KEY_ENABLED, value).apply()
