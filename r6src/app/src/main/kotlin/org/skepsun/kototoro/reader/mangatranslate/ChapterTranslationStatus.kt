@@ -37,6 +37,12 @@ object ChapterTranslationStatus {
 
     fun isDone(chapterId: Long): Boolean = get(chapterId)?.state == State.DONE
 
+    /** Whether this chapter has anything translated at all, so it can be cleared. */
+    fun hasTranslation(chapterId: Long): Boolean {
+        val status = get(chapterId) ?: return false
+        return status.state == State.DONE || status.state == State.PARTIAL
+    }
+
     fun set(chapterId: Long, status: Status) {
         state.value = state.value + (chapterId to status)
     }

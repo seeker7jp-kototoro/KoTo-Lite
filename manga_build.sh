@@ -216,6 +216,11 @@ python3 lite/r23_translation_fix.py
 git add -A
 git commit -q -m "sweep only stored pictures, never the chapter markers"
 
+### r24: clear one chapter's translation from the selection bar, trace a page that fails
+python3 lite/r24_translation_fix.py
+git add -A
+git commit -q -m "clear a chapter translation from the selection bar and trace failed pages"
+
 ### Keep only Arabic and English resources
 cat > /tmp/loc.py <<'PYEOF'
 import re
