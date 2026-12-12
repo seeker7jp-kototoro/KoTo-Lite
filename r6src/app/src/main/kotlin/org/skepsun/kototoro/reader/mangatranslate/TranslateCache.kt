@@ -73,6 +73,17 @@ class TranslateCache(context: Context) {
         return Uri.fromFile(jpg)
     }
 
+    fun markChapterDone(chapterId: Long, pages: Int) {
+        pinnedRoot.mkdirs()
+        runCatching { File(pinnedRoot, "chapter-$chapterId.done").writeText(pages.toString()) }
+    }
+
+    fun isChapterDone(chapterId: Long): Boolean = File(pinnedRoot, "chapter-$chapterId.done").isFile
+
+    fun chapterPageCount(chapterId: Long): Int = runCatching {
+        File(pinnedRoot, "chapter-$chapterId.done").readText().trim().toInt()
+    }.getOrDefault(0)
+
     fun sizeBytes(): Long = sizeOf(root)
 
     fun pinnedBytes(): Long = sizeOf(pinnedRoot)

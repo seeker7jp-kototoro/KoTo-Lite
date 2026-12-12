@@ -171,6 +171,11 @@ python3 lite/r14_translation_fix.py
 git add -A
 git commit -q -m "translate a whole chapter for offline reading"
 
+### r15: translate chapters from the chapter list, one row or a whole selection
+python3 lite/r15_translation_fix.py
+git add -A
+git commit -q -m "translate chapters from the chapter list"
+
 ### Keep only Arabic and English resources
 cat > /tmp/loc.py <<'PYEOF'
 import re

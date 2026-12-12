@@ -268,46 +268,76 @@ object TranslateRunner {
     }
 
     /**
-     * Translates every page of a chapter with the fast engine, so a downloaded chapter reads
-     * translated offline. The AI engine is not used here: a chapter is far past a free daily limit.
+     * Translates every page of a chapter with the fast engine and pins the result, so a downloaded
+     * chapter reads translated offline. Suspend: chapters queue one after another.
      */
+    suspend fun translateChapterPages(
+        context: Context,
+        loader: PageLoader,
+        chapterId: Long,
+        pages: List<ContentPage>,
+    ) {
+        if (pages.isEmpty()) return
+        if (!TranslateSettings.isEnabled(context)) return
+        this.loader = loader
+        TranslateStore.record("chapter start chapter=$chapterId pages=${pages.size}")
+        ChapterTranslationStatus.set(
+            chapterId,
+            ChapterTranslationStatus.Status(ChapterTranslationStatus.State.RUNNING, 0, pages.size),
+        )
+        chapterStateFlow.value = ChapterState(pages.size, 0, 0, true)
+        var done = 0
+        var failed = 0
+        try {
+            pages.chunked(2).forEach { chunk ->
+                coroutineScope {
+                    chunk.map { page ->
+                        async {
+                            val state = TranslateStore.mutable(page.id)
+                            if (state.value !is TranslateState.Done) {
+                                // Loading marks the page as taken, so the reader does not start a
+                                // second job for the same page while the chapter runs.
+                                state.value = TranslateState.Loading
+                                runPage(context, loader, page, false, state, pinned = true, fastOnly = true)
+                            }
+                            state.value is TranslateState.Done
+                        }
+                    }.awaitAll().forEach { ok -> if (ok) done++ else failed++ }
+                }
+                ChapterTranslationStatus.set(
+                    chapterId,
+                    ChapterTranslationStatus.Status(ChapterTranslationStatus.State.RUNNING, done, pages.size),
+                )
+                chapterStateFlow.value = ChapterState(pages.size, done, failed, true)
+            }
+        } finally {
+            val complete = failed == 0 && done == pages.size
+            ChapterTranslationStatus.set(
+                chapterId,
+                ChapterTranslationStatus.Status(
+                    if (complete) ChapterTranslationStatus.State.DONE else ChapterTranslationStatus.State.PARTIAL,
+                    done,
+                    pages.size,
+                ),
+            )
+            if (complete) cache(context).markChapterDone(chapterId, pages.size)
+            chapterStateFlow.value = ChapterState(pages.size, done, failed, false)
+            TranslateStore.record("chapter done chapter=$chapterId $done/${pages.size} failed=$failed")
+        }
+    }
+
+    /** The settings-screen door: translate the chapter the reader currently has open. */
     fun translateChapter(context: Context, pages: List<ReaderPage>) {
-        if (chapterJob?.isActive == true) return
         val pageLoader = loader ?: run {
             TranslateStore.record("chapter: no loader yet")
             return
         }
-        if (!TranslateSettings.isEnabled(context)) return
         val targets = pages.filter { !it.isChapterBreak }
         if (targets.isEmpty()) return
-        TranslateStore.record("chapter start pages=${targets.size} engine=fast")
-        chapterStateFlow.value = ChapterState(targets.size, 0, 0, true)
-        chapterJob = scope.launch {
-            var done = 0
-            var failed = 0
-            try {
-                targets.chunked(2).forEach { chunk ->
-                    coroutineScope {
-                        chunk.map { page ->
-                            async {
-                                val content = page.toContentPage()
-                                val state = TranslateStore.mutable(page.id)
-                                if (state.value !is TranslateState.Done) {
-                                    // Loading marks the page as taken, so the reader does not start
-                                    // a second job for the same page while the chapter runs.
-                                    state.value = TranslateState.Loading
-                                    runPage(context, pageLoader, content, false, state, pinned = true, fastOnly = true)
-                                }
-                                state.value is TranslateState.Done
-                            }
-                        }.awaitAll().forEach { ok -> if (ok) done++ else failed++ }
-                    }
-                    chapterStateFlow.value = ChapterState(targets.size, done, failed, true)
-                }
-                TranslateStore.record("chapter done $done/${targets.size} failed=$failed")
-            } finally {
-                chapterStateFlow.value = ChapterState(targets.size, done, failed, false)
-            }
+        val chapterId = targets.first().chapterId
+        val content = targets.map { it.toContentPage() }
+        scope.launch {
+            translateChapterPages(context, pageLoader, chapterId, content)
         }
     }
 
