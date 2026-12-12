@@ -315,7 +315,13 @@ object TranslateRunner {
         pinned: Boolean,
     ) {
         val store = cache(context)
-        val (rendered, report) = TranslateRenderer.render(source, blocks, overlay)
+        val (rendered, report) = TranslateRenderer.render(
+            source,
+            blocks,
+            overlay,
+            TranslateSettings.typeface(context),
+            TranslateSettings.size(context).scale,
+        )
         TranslateStore.record(
             "render page=$pageId $tag ${report.pageWidth}x${report.pageHeight} " +
                 "drawn=${report.drawn}/${report.total} size=${report.lastTextSize.roundToInt()} " +

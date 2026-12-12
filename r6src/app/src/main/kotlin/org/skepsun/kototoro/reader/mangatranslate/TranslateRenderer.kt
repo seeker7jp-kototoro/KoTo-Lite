@@ -59,7 +59,13 @@ object TranslateRenderer {
         val size: Float,
     )
 
-    fun render(source: Bitmap, blocks: List<TranslateBlock>, fillBackground: Boolean): Pair<Bitmap, Report> {
+    fun render(
+        source: Bitmap,
+        blocks: List<TranslateBlock>,
+        fillBackground: Boolean,
+        typeface: Typeface = Typeface.create("sans-serif", Typeface.NORMAL),
+        scale: Float = 1f,
+    ): Pair<Bitmap, Report> {
         val output = source.copy(Bitmap.Config.ARGB_8888, true) ?: source
         val canvas = Canvas(output)
         val background = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -70,7 +76,7 @@ object TranslateRenderer {
         val placed = ArrayList<Placed>(groups.size)
         for (group in groups) {
             val pad = max(3f, min(group.rect.width(), group.rect.height()) * 0.05f)
-            val item = layoutBlock(group.text, group.rect, pad) ?: continue
+            val item = layoutBlock(group.text, group.rect, pad, typeface, scale) ?: continue
             placed += item
         }
         // Every patch first: a patch can then never cover a translation drawn before it.
@@ -172,7 +178,13 @@ object TranslateRenderer {
      * readable size and clip inside the box as the second resort, and give up only when even one
      * word cannot fit the width, because that is what turns Arabic into dots.
      */
-    private fun layoutBlock(text: String, box: RectF, pad: Float): Placed? {
+    private fun layoutBlock(
+        text: String,
+        box: RectF,
+        pad: Float,
+        typeface: Typeface,
+        scale: Float,
+    ): Placed? {
         if (text.isBlank()) return null
         val boxWidth = box.width()
         val boxHeight = box.height()
@@ -180,14 +192,14 @@ object TranslateRenderer {
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.BLACK
             // A font that carries Arabic: the platform sans-serif family, shaped by the platform.
-            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            this.typeface = typeface
             isSubpixelText = true
         }
         val innerWidth = boxWidth - 2 * pad
         val innerHeight = boxHeight - 2 * pad
         if (innerWidth < 8f || innerHeight < 8f) return null
         val layoutWidth = innerWidth.toInt().coerceAtLeast(1)
-        var size = min(innerHeight * 0.8f, MAX_TEXT_SIZE).coerceAtLeast(MIN_TEXT_SIZE)
+        var size = min(innerHeight * 0.8f * scale, MAX_TEXT_SIZE).coerceAtLeast(MIN_TEXT_SIZE)
         var fallback: Placed? = null
         while (size >= MIN_TEXT_SIZE) {
             paint.textSize = size

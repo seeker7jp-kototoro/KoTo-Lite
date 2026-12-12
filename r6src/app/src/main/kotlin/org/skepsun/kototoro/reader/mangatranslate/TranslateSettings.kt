@@ -43,6 +43,8 @@ object TranslateSettings {
     val enabledFlow: StateFlow<Boolean> = enabledState
 
     private const val KEY_REBUILD_DONE = "translate_marks_rebuilt_v1"
+    private const val KEY_FONT = "translate_font"
+    private const val KEY_SIZE = "translate_size"
 
     fun init(context: Context): SharedPreferences {
         prefs?.let { return it }
@@ -61,6 +63,56 @@ object TranslateSettings {
     }
 
     fun isEnabled(context: Context): Boolean = init(context).getBoolean(KEY_ENABLED, false)
+
+    enum class Font { SYSTEM, ALMARAI, AMIRI }
+
+    enum class Size(val scale: Float) {
+        SMALL(0.85f),
+        NORMAL(1f),
+        LARGE(1.15f),
+    }
+
+    fun font(context: Context): Font = runCatching {
+        Font.valueOf(init(context).getString(KEY_FONT, Font.SYSTEM.name) ?: Font.SYSTEM.name)
+    }.getOrDefault(Font.SYSTEM)
+
+    fun setFont(context: Context, font: Font) {
+        init(context).edit().putString(KEY_FONT, font.name).apply()
+    }
+
+    fun size(context: Context): Size = runCatching {
+        Size.valueOf(init(context).getString(KEY_SIZE, Size.NORMAL.name) ?: Size.NORMAL.name)
+    }.getOrDefault(Size.NORMAL)
+
+    fun setSize(context: Context, size: Size) {
+        init(context).edit().putString(KEY_SIZE, size.name).apply()
+    }
+
+    /** The typeface for the chosen font, loaded once per process. */
+    fun typeface(context: Context): android.graphics.Typeface {
+        val chosen = font(context)
+        cachedTypeface?.let { if (cachedFont == chosen) return it }
+        val loaded = when (chosen) {
+            Font.SYSTEM -> android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+            Font.ALMARAI -> loadTypeface(context, "fonts/almarai_bold.ttf")
+            Font.AMIRI -> loadTypeface(context, "fonts/amiri_bold.ttf")
+        }
+        cachedFont = chosen
+        cachedTypeface = loaded
+        return loaded
+    }
+
+    private fun loadTypeface(context: Context, path: String): android.graphics.Typeface = runCatching {
+        android.graphics.Typeface.createFromAsset(context.assets, path)
+    }.getOrElse {
+        android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
+    }
+
+    @Volatile
+    private var cachedTypeface: android.graphics.Typeface? = null
+
+    @Volatile
+    private var cachedFont: Font? = null
 
     /** Whether the one-off rebuild of chapter marks from the stored pages already ran. */
     fun isRebuildDone(context: Context): Boolean =

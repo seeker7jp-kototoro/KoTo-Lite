@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -55,6 +56,8 @@ private fun TranslateSettingsScreen(activity: ComponentActivity) {
     var auto by remember { mutableStateOf(TranslateSettings.isAuto(activity)) }
     var prefetch by remember { mutableStateOf(TranslateSettings.prefetchCount(activity)) }
     var overlay by remember { mutableStateOf(TranslateSettings.isOverlayBackground(activity)) }
+    var fontChoice by remember { mutableStateOf(TranslateSettings.font(activity)) }
+    var sizeChoice by remember { mutableStateOf(TranslateSettings.size(activity)) }
     var engine by remember { mutableStateOf(TranslateSettings.engine(activity)) }
     var provider by remember { mutableStateOf(TranslateSettings.aiProvider(activity)) }
     var aiKey by remember { mutableStateOf(TranslateSettings.aiKey(activity)) }
@@ -120,6 +123,89 @@ private fun TranslateSettingsScreen(activity: ComponentActivity) {
             overlay = value
             TranslateSettings.setOverlayBackground(activity, value)
         }
+        HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
+        Text("خط الترجمة وحجمها", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "الخط والحجم المستخدمان في رسم الترجمة داخل البالونات.",
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(top = 2.dp, bottom = 8.dp),
+        )
+        EngineChoice(
+            title = "خط النظام",
+            subtitle = "The phone's own font. This is what the app draws with today.",
+            selected = fontChoice == TranslateSettings.Font.SYSTEM,
+        ) {
+            fontChoice = TranslateSettings.Font.SYSTEM
+            TranslateSettings.setFont(activity, fontChoice)
+        }
+        EngineChoice(
+            title = "Almarai",
+            subtitle = "Rounded and bold, the closest to a manga lettering look.",
+            selected = fontChoice == TranslateSettings.Font.ALMARAI,
+        ) {
+            fontChoice = TranslateSettings.Font.ALMARAI
+            TranslateSettings.setFont(activity, fontChoice)
+        }
+        EngineChoice(
+            title = "Amiri",
+            subtitle = "Traditional naskh, lighter and more classic.",
+            selected = fontChoice == TranslateSettings.Font.AMIRI,
+        ) {
+            fontChoice = TranslateSettings.Font.AMIRI
+            TranslateSettings.setFont(activity, fontChoice)
+        }
+        Text(
+            "حجم الترجمة",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(top = 12.dp),
+        )
+        EngineChoice(
+            title = "صغير",
+            subtitle = "Small",
+            selected = sizeChoice == TranslateSettings.Size.SMALL,
+        ) {
+            sizeChoice = TranslateSettings.Size.SMALL
+            TranslateSettings.setSize(activity, sizeChoice)
+        }
+        EngineChoice(
+            title = "عادي",
+            subtitle = "Normal",
+            selected = sizeChoice == TranslateSettings.Size.NORMAL,
+        ) {
+            sizeChoice = TranslateSettings.Size.NORMAL
+            TranslateSettings.setSize(activity, sizeChoice)
+        }
+        EngineChoice(
+            title = "كبير",
+            subtitle = "Large",
+            selected = sizeChoice == TranslateSettings.Size.LARGE,
+        ) {
+            sizeChoice = TranslateSettings.Size.LARGE
+            TranslateSettings.setSize(activity, sizeChoice)
+        }
+        val previewFamily = remember(fontChoice) {
+            when (fontChoice) {
+                TranslateSettings.Font.SYSTEM -> androidx.compose.ui.text.font.FontFamily.Default
+                TranslateSettings.Font.ALMARAI -> runCatching {
+                    androidx.compose.ui.text.font.FontFamily(
+                        androidx.compose.ui.text.font.Font("fonts/almarai_bold.ttf", activity.assets),
+                    )
+                }.getOrDefault(androidx.compose.ui.text.font.FontFamily.Default)
+                TranslateSettings.Font.AMIRI -> runCatching {
+                    androidx.compose.ui.text.font.FontFamily(
+                        androidx.compose.ui.text.font.Font("fonts/amiri_bold.ttf", activity.assets),
+                    )
+                }.getOrDefault(androidx.compose.ui.text.font.FontFamily.Default)
+            }
+        }
+        Text(
+            "هذه معاينة للخط والحجم المختارين",
+            style = MaterialTheme.typography.bodyLarge.copy(
+                fontFamily = previewFamily,
+                fontSize = (20f * sizeChoice.scale).sp,
+            ),
+            modifier = Modifier.padding(top = 12.dp),
+        )
         HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
         Text("محرك الترجمة", style = MaterialTheme.typography.titleMedium)
         Text(
