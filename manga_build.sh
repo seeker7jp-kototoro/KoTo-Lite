@@ -191,6 +191,11 @@ python3 lite/r18_translation_fix.py
 git add -A
 git commit -q -m "record read chapters, fill the translated badge, isolate page failures"
 
+### r19: a chapter that finished with a failed page settles instead of looking busy
+python3 lite/r19_translation_fix.py
+git add -A
+git commit -q -m "settle partial chapters, badge marker, retry only missing pages"
+
 ### Keep only Arabic and English resources
 cat > /tmp/loc.py <<'PYEOF'
 import re

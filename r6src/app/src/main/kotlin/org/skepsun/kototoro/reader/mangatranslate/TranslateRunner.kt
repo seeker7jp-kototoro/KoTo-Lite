@@ -381,6 +381,9 @@ object TranslateRunner {
         if (!TranslateSettings.isEnabled(context)) return
         this.loader = loader
         TranslateSettings.addPendingChapter(context, chapterId)
+        // The page list is written before the first page, so a chapter that finished with pages it
+        // could not translate still knows its own shape after a restart.
+        cache(context).writeManifest(chapterId, pages.map { it.id })
         TranslateService.start(context)
         TranslateStore.record("chapter start chapter=$chapterId pages=${pages.size}")
         ChapterTranslationStatus.set(
@@ -426,8 +429,10 @@ object TranslateRunner {
             )
             if (complete) {
                 cache(context).markChapterDone(chapterId, pages.size)
-                TranslateSettings.removePendingChapter(context, chapterId)
             }
+            // Finished, even with pages that failed: only a run that never reached this point is
+            // still pending, so a partial chapter is never picked up again on its own.
+            TranslateSettings.removePendingChapter(context, chapterId)
             chapterStateFlow.value = ChapterState(pages.size, done, failed, false)
             if (done > 0) {
                 TranslateProgressNotifier.finished(context, done, pages.size)
