@@ -21,8 +21,7 @@ class TranslateCache(context: Context) {
     /** Translations of downloaded chapters live here and are never evicted. */
     private val pinnedRoot = File(root, "pinned")
 
-    @Volatile
-    private var swept = false
+
 
     init {
         // A layout change in the renderer makes every stored page stale: drop them once per version.
@@ -36,8 +35,7 @@ class TranslateCache(context: Context) {
             root.mkdirs()
             runCatching { marker.writeText(VERSION.toString()) }
         }
-        if (!swept) {
-            swept = true
+        if (!SWEPT.getAndSet(true)) {
             runCatching { sweep() }
         }
     }
@@ -146,19 +144,26 @@ class TranslateCache(context: Context) {
         return removed
     }
 
-    /** Removes half written files and entries whose picture or data went missing. */
+    /**
+     * Removes half written pictures and pairs whose other half went missing. Only the two files a
+     * stored page is made of are ever considered: chapter markers and page lists are not pictures
+     * and must survive, or every translated chapter loses its mark on the next launch.
+     */
     fun sweep() {
         for (dir in arrayOf(root, pinnedRoot)) {
             val files = dir.listFiles() ?: continue
             for (file in files) {
+                if (!file.isFile) continue
                 if (file.name.endsWith(".part")) {
                     file.delete()
                     continue
                 }
+                val isPicture = file.name.endsWith(".jpg")
+                val isData = file.name.endsWith(".json")
+                if (!isPicture && !isData) continue
                 val name = file.name.substringBeforeLast('.')
-                val other = if (file.name.endsWith(".jpg")) "$name.json" else "$name.jpg"
-                if (!other.endsWith(".jpg") && !other.endsWith(".json")) continue
-                if (!File(dir, other).isFile) file.delete()
+                val other = File(dir, if (isPicture) "$name.json" else "$name.jpg")
+                if (!other.isFile) file.delete()
             }
         }
     }
@@ -247,6 +252,8 @@ class TranslateCache(context: Context) {
     }
 
     private companion object {
+        val SWEPT = java.util.concurrent.atomic.AtomicBoolean(false)
+
         const val VERSION = 4
 
         /** Bumped whenever the drawing changes: a stored page from an older one is drawn again. */

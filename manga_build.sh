@@ -211,6 +211,11 @@ python3 lite/r22_translation_fix.py
 git add -A
 git commit -q -m "keep the translation inside its box at the earlier size"
 
+### r23: the sweep keeps chapter markers and page lists
+python3 lite/r23_translation_fix.py
+git add -A
+git commit -q -m "sweep only stored pictures, never the chapter markers"
+
 ### Keep only Arabic and English resources
 cat > /tmp/loc.py <<'PYEOF'
 import re
