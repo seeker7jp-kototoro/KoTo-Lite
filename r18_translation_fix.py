@@ -129,19 +129,18 @@ rep(QUEUE,
 
 # 3. opening the chapter list checks the chapters it shows against what is already translated
 rep(ROOT,
-    '        LaunchedEffect(collapsedChapters.size) {\n'
     '            org.skepsun.kototoro.reader.mangatranslate.ChapterTranslationStatus.prime(\n'
     '                context,\n'
     '                collapsedChapters.filterIsInstance<ChapterListItem>().map { it.chapter.id },\n'
-    '            )\n'
-    '        }\n',
-    '        LaunchedEffect(collapsedChapters.size) {\n'
-    '            val chapterIds = collapsedChapters.filterIsInstance<ChapterListItem>().map { it.chapter.id }\n'
+    '            )\n',
+    '            val chapterIds = collapsedChapters.filterIsInstance<ChapterListItem>()\n'
+    '                .map { it.chapter.id }\n'
     '            org.skepsun.kototoro.reader.mangatranslate.ChapterTranslationStatus\n'
     '                .prime(context, chapterIds)\n'
+    '            // A chapter whose pages are all translated already counts as translated, and one\n'
+    '            // that is half done says so, without translating anything again.\n'
     '            org.skepsun.kototoro.reader.mangatranslate.ChapterTranslationStatus\n'
-    '                .reconcile(context, chapterIds)\n'
-    '        }\n')
+    '                .reconcile(context, chapterIds)\n')
 
 # 4. versionCode 1303 (r17) -> 1304
 rep(GRADLE, '\t\tversionCode = 1303', '\t\tversionCode = 1304')
