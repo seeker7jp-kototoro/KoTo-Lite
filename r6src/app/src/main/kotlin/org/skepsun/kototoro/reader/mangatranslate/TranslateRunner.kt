@@ -129,7 +129,7 @@ object TranslateRunner {
 
     /** The uri the reader should draw for this page, translated when we have it and it is readable. */
     fun translatedUri(context: Context, pageId: Long): Uri? {
-        if (autoPaused) return null
+        if (autoPaused || !TranslateSettings.isEnabled(context)) return null
         val done = hydrate(context, pageId) as? TranslateState.Done ?: return null
         if (done.imageUri.isReadable()) return done.imageUri
         TranslateStore.mutable(pageId).value = TranslateState.Idle
@@ -197,7 +197,7 @@ object TranslateRunner {
         if (autoPaused && !force) return
         val state = TranslateStore.mutable(page.id)
         val current = state.value
-        if (!force && (current is TranslateState.Loading || current is TranslateState.Done)) return
+        if (!force && (current is TranslateState.Loading || current is TranslateState.Done || current is TranslateState.Skipped)) return
         if (jobs[page.id]?.isActive == true) return
         state.value = TranslateState.Loading
         TranslateStore.record("request page=${page.id} engine=${TranslateSettings.engine(context)}")
@@ -242,7 +242,12 @@ object TranslateRunner {
                     ?: throw IllegalStateException("page image is not available")
                 bitmap = page_
                 val blocks = reuseBlocks ?: engine.read(page_, TranslateSettings.SOURCE_LANGUAGE)
-                if (blocks.isEmpty()) throw IllegalStateException("no text found on this page")
+                if (blocks.sumOf { block -> block.original.count { it.isLetter() } } < MIN_OCR_LETTERS) {
+                    // No usable text: draw the original and do not contact either translator.
+                    state.value = TranslateState.Skipped
+                    TranslateStore.record("no text recognised, skipped page=${page.id}")
+                    return@withPermit
+                }
 
                 if (mode != TranslateEngine.AI) {
                     val fastBlocks = reuseBlocks ?: engine.translateBlocks(
@@ -396,6 +401,7 @@ object TranslateRunner {
         repeat(2) { attempt ->
             val state = TranslateStore.mutable(page.id)
             if (state.value is TranslateState.Done) return true
+            if (state.value is TranslateState.Skipped) return false
             state.value = TranslateState.Loading
             var error: Throwable? = null
             try {
@@ -419,6 +425,7 @@ object TranslateRunner {
                 error = e
             }
             if (state.value is TranslateState.Done) return true
+            if (state.value is TranslateState.Skipped) return false
             error?.let {
                 TranslateStore.record(
                     "page retry page=${page.id} attempt=${attempt + 1}: ${it.message ?: it::class.java.simpleName}",
@@ -462,9 +469,10 @@ object TranslateRunner {
         chapterId: Long,
         pages: List<ContentPage>,
         notify: Boolean = true,
+        mangaId: Long = TranslateSettings.currentMangaId(context),
     ) {
         if (pages.isEmpty()) return
-        if (!TranslateSettings.isEnabled(context)) return
+        if (!TranslateSettings.isEnabledGlobally(context) || TranslateSettings.isMangaExcluded(context, mangaId)) return
         this.loader = loader
         val chapterStore = cache(context)
         val overlayFlag = TranslateSettings.isOverlayBackground(context)
@@ -640,6 +648,7 @@ object TranslateRunner {
         }
     }.getOrNull()
 
+    private const val MIN_OCR_LETTERS = 5
     private const val FAST_TAG = "fast"
     private const val AI_PAUSE_MS = 60_000L
 

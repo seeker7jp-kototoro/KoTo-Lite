@@ -41,6 +41,7 @@ object TranslateStore {
 
 fun TranslateState.label(): String = when (this) {
     TranslateState.Idle -> "idle"
+    TranslateState.Skipped -> "skipped"
     TranslateState.Loading -> "loading"
     is TranslateState.Done -> "done blocks=${blocks.size}"
     is TranslateState.Failed -> "failed: $message"
