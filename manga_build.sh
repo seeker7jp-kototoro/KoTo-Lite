@@ -238,6 +238,11 @@ python3 lite/r27_translation_fix.py
 git add -A
 git commit -q -m "let him pick a font file from his storage"
 
+### r28: a manga that is already Arabic is left alone
+python3 lite/r28_translation_fix.py
+git add -A
+git commit -q -m "skip pages that are already Arabic and let a title be excluded"
+
 ### Keep only Arabic and English resources
 cat > /tmp/loc.py <<'PYEOF'
 import re

@@ -43,6 +43,8 @@ object TranslateSettings {
     val enabledFlow: StateFlow<Boolean> = enabledState
 
     private const val KEY_REBUILD_DONE = "translate_marks_rebuilt_v1"
+    private const val KEY_CURRENT_MANGA = "translate_current_manga"
+    private const val KEY_EXCLUDED_MANGA = "translate_excluded_manga"
     private const val KEY_FONT = "translate_font"
     private const val KEY_SIZE = "translate_size"
 
@@ -62,7 +64,34 @@ object TranslateSettings {
         }
     }
 
-    fun isEnabled(context: Context): Boolean = init(context).getBoolean(KEY_ENABLED, false)
+    /** The global switch, without looking at the title. */
+    fun isEnabledGlobally(context: Context): Boolean = init(context).getBoolean(KEY_ENABLED, false)
+
+    /** Translation on, and this title is not excluded from it. */
+    fun isEnabled(context: Context): Boolean = isEnabledGlobally(context) && !isMangaExcluded(context)
+
+    /** The title the reader last opened, so the per-title switch knows what it refers to. */
+    fun currentMangaId(context: Context): Long = init(context).getLong(KEY_CURRENT_MANGA, 0L)
+
+    fun setCurrentMangaId(context: Context, mangaId: Long) {
+        init(context).edit().putLong(KEY_CURRENT_MANGA, mangaId).apply()
+    }
+
+    fun isMangaExcluded(context: Context): Boolean {
+        val id = currentMangaId(context)
+        if (id == 0L) return false
+        return isMangaExcluded(context, id)
+    }
+
+    fun isMangaExcluded(context: Context, mangaId: Long): Boolean =
+        init(context).getStringSet(KEY_EXCLUDED_MANGA, emptySet())?.contains(mangaId.toString()) == true
+
+    fun setMangaExcluded(context: Context, mangaId: Long, excluded: Boolean) {
+        val prefs = init(context)
+        val current = prefs.getStringSet(KEY_EXCLUDED_MANGA, emptySet())?.toMutableSet() ?: mutableSetOf()
+        if (excluded) current.add(mangaId.toString()) else current.remove(mangaId.toString())
+        prefs.edit().putStringSet(KEY_EXCLUDED_MANGA, current).apply()
+    }
 
     enum class Font { SYSTEM, ALMARAI, AMIRI, NOTO_NASKH, SCHEHERAZADE, USER }
 

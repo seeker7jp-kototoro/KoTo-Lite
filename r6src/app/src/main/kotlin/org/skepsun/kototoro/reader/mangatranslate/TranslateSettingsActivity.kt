@@ -52,7 +52,7 @@ class TranslateSettingsActivity : ComponentActivity() {
 
 @Composable
 private fun TranslateSettingsScreen(activity: ComponentActivity) {
-    var enabled by remember { mutableStateOf(TranslateSettings.isEnabled(activity)) }
+    var enabled by remember { mutableStateOf(TranslateSettings.isEnabledGlobally(activity)) }
     var auto by remember { mutableStateOf(TranslateSettings.isAuto(activity)) }
     var prefetch by remember { mutableStateOf(TranslateSettings.prefetchCount(activity)) }
     var overlay by remember { mutableStateOf(TranslateSettings.isOverlayBackground(activity)) }
@@ -95,6 +95,21 @@ private fun TranslateSettingsScreen(activity: ComponentActivity) {
         ) { value ->
             enabled = value
             TranslateSettings.setEnabled(activity, value)
+        }
+        val currentManga = remember { TranslateSettings.currentMangaId(activity) }
+        if (currentManga != 0L) {
+            var excluded by remember {
+                mutableStateOf(TranslateSettings.isMangaExcluded(activity, currentManga))
+            }
+            SettingRow(
+                title = "لا تترجم هذا المانجا",
+                subtitle = "Keep this title untranslated even when translation is on.",
+                checked = excluded,
+                enabled = enabled,
+            ) { value ->
+                excluded = value
+                TranslateSettings.setMangaExcluded(activity, currentManga, value)
+            }
         }
         SettingRow(
             title = "ترجمة تلقائية",
