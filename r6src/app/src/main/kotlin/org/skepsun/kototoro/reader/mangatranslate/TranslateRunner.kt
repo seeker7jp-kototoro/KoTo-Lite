@@ -157,10 +157,11 @@ object TranslateRunner {
         state: MutableStateFlow<TranslateState>,
         pinned: Boolean,
         fastOnly: Boolean = false,
+        reuseBlocks: List<TranslateBlock>? = null,
     ) {
         val store = cache(context)
         val overlay = TranslateSettings.isOverlayBackground(context)
-        val config = if (fastOnly) null else aiConfig(context)
+        val config = if (fastOnly || reuseBlocks != null) null else aiConfig(context)
         val mode = if (fastOnly) TranslateEngine.FAST else TranslateSettings.engine(context)
         var bitmap: Bitmap? = null
         try {
@@ -175,11 +176,11 @@ object TranslateRunner {
                 val page_ = loadBitmap(context, loader, page)
                     ?: throw IllegalStateException("page image is not available")
                 bitmap = page_
-                val blocks = engine.read(page_, TranslateSettings.SOURCE_LANGUAGE)
+                val blocks = reuseBlocks ?: engine.read(page_, TranslateSettings.SOURCE_LANGUAGE)
                 if (blocks.isEmpty()) throw IllegalStateException("no text found on this page")
 
                 if (mode != TranslateEngine.AI) {
-                    val fastBlocks = engine.translateBlocks(
+                    val fastBlocks = reuseBlocks ?: engine.translateBlocks(
                         blocks,
                         TranslateSettings.SOURCE_LANGUAGE,
                         TranslateSettings.TARGET_LANGUAGE,
@@ -313,11 +314,14 @@ object TranslateRunner {
         val store = cache(context)
         val overlay = TranslateSettings.isOverlayBackground(context)
         val cachedKey = store.key(page.id, overlay, FAST_TAG)
-        if (store.read(cachedKey) != null) {
+        val cached = store.read(cachedKey)
+        if (cached != null && store.isRenderCurrent(cachedKey)) {
             if (pinned) store.promote(cachedKey)
             hydrate(context, page.id)
             return true
         }
+        // A page translated by an older renderer keeps its translation: only the drawing is redone.
+        val reuse = cached?.first
         repeat(2) { attempt ->
             val state = TranslateStore.mutable(page.id)
             if (state.value is TranslateState.Done) return true
@@ -325,7 +329,16 @@ object TranslateRunner {
             var error: Throwable? = null
             try {
                 withTimeout(PAGE_TIMEOUT_MS) {
-                    runPage(context, loader, page, false, state, pinned, fastOnly = true)
+                    runPage(
+                        context,
+                        loader,
+                        page,
+                        reuse != null,
+                        state,
+                        pinned,
+                        fastOnly = true,
+                        reuseBlocks = reuse,
+                    )
                 }
             } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                 error = e
@@ -384,7 +397,10 @@ object TranslateRunner {
         this.loader = loader
         val chapterStore = cache(context)
         val overlayFlag = TranslateSettings.isOverlayBackground(context)
-        val missing = pages.filter { chapterStore.read(chapterStore.key(it.id, overlayFlag, FAST_TAG)) == null }
+        val missing = pages.filter { page ->
+            val key = chapterStore.key(page.id, overlayFlag, FAST_TAG)
+            chapterStore.read(key) == null || !chapterStore.isRenderCurrent(key)
+        }
         if (missing.isEmpty()) {
             // Nothing left to do: keep what is there and say so, instead of a tap that does nothing.
             pages.forEach { chapterStore.promote(chapterStore.key(it.id, overlayFlag, FAST_TAG)) }

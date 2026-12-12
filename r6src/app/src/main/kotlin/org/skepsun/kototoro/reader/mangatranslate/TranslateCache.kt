@@ -166,7 +166,16 @@ class TranslateCache(context: Context) {
                     .put("d", b.bottom.toDouble()),
             )
         }
-        return JSONObject().put("v", VERSION).put("blocks", arr).toString()
+        return JSONObject().put("v", VERSION).put("rv", RENDER_VERSION).put("blocks", arr).toString()
+    }
+
+    /** Whether this page was drawn by the current renderer, so an old drawing can be replaced. */
+    fun isRenderCurrent(key: String): Boolean {
+        val json = File(root, "$key.json").let { if (it.isFile) it else File(pinnedRoot, "$key.json") }
+        if (!json.isFile) return false
+        return runCatching {
+            JSONObject(json.readText()).optInt("rv", 1) == RENDER_VERSION
+        }.getOrDefault(false)
     }
 
     private fun decode(text: String): List<TranslateBlock> {
@@ -191,6 +200,9 @@ class TranslateCache(context: Context) {
 
     private companion object {
         const val VERSION = 4
+
+        /** Bumped whenever the drawing changes: a stored page from an older one is drawn again. */
+        const val RENDER_VERSION = 2
         const val MAX_BYTES = 150L * 1024L * 1024L
     }
 }

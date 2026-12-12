@@ -201,6 +201,11 @@ python3 lite/r20_translation_fix.py
 git add -A
 git commit -q -m "show the ring from the first frame and say what a chapter run did"
 
+### r21: the Arabic is drawn legibly
+python3 lite/r21_translation_fix.py
+git add -A
+git commit -q -m "draw the translation legibly and leave unreadable blocks alone"
+
 ### Keep only Arabic and English resources
 cat > /tmp/loc.py <<'PYEOF'
 import re
