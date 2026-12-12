@@ -36,7 +36,8 @@ class TranslateCache(context: Context) {
             runCatching { marker.writeText(VERSION.toString()) }
         }
         if (!SWEPT.getAndSet(true)) {
-            runCatching { sweep() }
+            // Off the drawing path: a sweep must never stand between a tap and the first page.
+            Thread { runCatching { sweep() } }.apply { isDaemon = true }.start()
         }
     }
 
