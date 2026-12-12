@@ -11,6 +11,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.SupervisorJob
@@ -376,10 +377,33 @@ object TranslateRunner {
         loader: PageLoader,
         chapterId: Long,
         pages: List<ContentPage>,
+        notify: Boolean = true,
     ) {
         if (pages.isEmpty()) return
         if (!TranslateSettings.isEnabled(context)) return
         this.loader = loader
+        val chapterStore = cache(context)
+        val overlayFlag = TranslateSettings.isOverlayBackground(context)
+        val missing = pages.filter { chapterStore.read(chapterStore.key(it.id, overlayFlag, FAST_TAG)) == null }
+        if (missing.isEmpty()) {
+            // Nothing left to do: keep what is there and say so, instead of a tap that does nothing.
+            pages.forEach { chapterStore.promote(chapterStore.key(it.id, overlayFlag, FAST_TAG)) }
+            chapterStore.writeManifest(chapterId, pages.map { it.id })
+            chapterStore.markChapterDone(chapterId, pages.size)
+            TranslateSettings.removePendingChapter(context, chapterId)
+            ChapterTranslationStatus.set(
+                chapterId,
+                ChapterTranslationStatus.Status(
+                    ChapterTranslationStatus.State.DONE,
+                    pages.size,
+                    pages.size,
+                ),
+            )
+            TranslateStore.record("chapter already translated chapter=$chapterId")
+            if (notify) TranslateNotice.show(context, "Chapter already translated")
+            return
+        }
+        val startedAt = System.currentTimeMillis()
         TranslateSettings.addPendingChapter(context, chapterId)
         // The page list is written before the first page, so a chapter that finished with pages it
         // could not translate still knows its own shape after a restart.
@@ -418,6 +442,11 @@ object TranslateRunner {
                 "chapter error chapter=$chapterId: ${e.message ?: e::class.java.simpleName}",
             )
         } finally {
+            // A tap must look like it did something even when the pages were already stored.
+            val elapsed = System.currentTimeMillis() - startedAt
+            if (elapsed < MIN_VISIBLE_MS) {
+                runCatching { delay(MIN_VISIBLE_MS - elapsed) }
+            }
             val complete = failed == 0 && done == pages.size
             ChapterTranslationStatus.set(
                 chapterId,
@@ -440,6 +469,17 @@ object TranslateRunner {
                 TranslateProgressNotifier.cancel(context)
             }
             TranslateStore.record("chapter done chapter=$chapterId $done/${pages.size} failed=$failed")
+            if (notify) {
+                val missingPages = pages.size - done
+                TranslateNotice.show(
+                    context,
+                    when {
+                        missingPages <= 0 -> "Chapter translated"
+                        done == 0 -> "Chapter could not be translated"
+                        else -> "Chapter translated, $missingPages page(s) missing"
+                    },
+                )
+            }
             if (done == pages.size || failed > 0) {
                 TranslateService.stop(context)
             }
@@ -518,4 +558,7 @@ object TranslateRunner {
 
     /** A page that has not finished by then is a page that will not finish: give up and move on. */
     private const val PAGE_TIMEOUT_MS = 90_000L
+
+    /** How long the ring stays on the row at least, so a fast run still reads as a run. */
+    private const val MIN_VISIBLE_MS = 500L
 }

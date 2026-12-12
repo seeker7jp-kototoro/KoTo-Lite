@@ -196,6 +196,11 @@ python3 lite/r19_translation_fix.py
 git add -A
 git commit -q -m "settle partial chapters, badge marker, retry only missing pages"
 
+### r20: a translate tap always answers back
+python3 lite/r20_translation_fix.py
+git add -A
+git commit -q -m "show the ring from the first frame and say what a chapter run did"
+
 ### Keep only Arabic and English resources
 cat > /tmp/loc.py <<'PYEOF'
 import re
