@@ -16,22 +16,33 @@ import org.skepsun.kototoro.core.util.ext.checkNotificationPermission
 object TranslateProgressNotifier {
 
     private const val CHANNEL_ID = "translation"
-    private const val NOTIFICATION_ID = 0x5452414E
+    const val NOTIFICATION_ID = 0x5452414E
+
+    /** The foreground notification of the translation service. */
+    fun build(context: Context, done: Int, total: Int): android.app.Notification {
+        ensureChannel(context)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_translate)
+            .setContentTitle(context.getString(R.string.translate_chapter))
+            .setContentText(if (total > 0) "$done / $total" else "…")
+            .setOnlyAlertOnce(true)
+            .setOngoing(true)
+            .setContentIntent(openApp(context))
+        if (total > 0) {
+            builder.setProgress(total, done, false)
+        } else {
+            builder.setProgress(0, 0, true)
+        }
+        return builder.build()
+    }
 
     fun progress(context: Context, done: Int, total: Int) {
         if (total <= 0) return
         ensureChannel(context)
         if (!context.checkNotificationPermission(CHANNEL_ID)) return
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_translate)
-            .setContentTitle(context.getString(R.string.translate_chapter))
-            .setContentText("$done / $total")
-            .setOnlyAlertOnce(true)
-            .setOngoing(true)
-            .setProgress(total, done, false)
-            .setContentIntent(openApp(context))
-            .build()
-        runCatching { NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification) }
+        runCatching {
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, build(context, done, total))
+        }
     }
 
     fun finished(context: Context, done: Int, total: Int) {

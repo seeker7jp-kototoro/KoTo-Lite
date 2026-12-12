@@ -27,6 +27,7 @@ object TranslateSettings {
     private const val KEY_AI_KEY = "ai_key"
     private const val KEY_AI_MODEL = "ai_model"
     private const val KEY_AI_ENDPOINT = "ai_endpoint"
+    private const val KEY_PENDING_CHAPTERS = "pending_chapters"
 
     const val DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite"
     const val DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
@@ -124,6 +125,27 @@ object TranslateSettings {
     }
 
     fun hasAiKey(context: Context): Boolean = aiKey(context).isNotBlank()
+
+    /** Chapters whose translation was started and not finished, so a killed job can resume. */
+    fun pendingChapters(context: Context): Set<Long> =
+        init(context).getStringSet(KEY_PENDING_CHAPTERS, emptySet())
+            ?.mapNotNull { it.toLongOrNull() }
+            ?.toSet()
+            ?: emptySet()
+
+    fun addPendingChapter(context: Context, chapterId: Long) {
+        val current = pendingChapters(context).toMutableSet()
+        if (current.add(chapterId)) {
+            init(context).edit().putStringSet(KEY_PENDING_CHAPTERS, current.map { it.toString() }.toSet()).apply()
+        }
+    }
+
+    fun removePendingChapter(context: Context, chapterId: Long) {
+        val current = pendingChapters(context).toMutableSet()
+        if (current.remove(chapterId)) {
+            init(context).edit().putStringSet(KEY_PENDING_CHAPTERS, current.map { it.toString() }.toSet()).apply()
+        }
+    }
 
     fun setOverlayBackground(context: Context, value: Boolean) {
         init(context).edit().putBoolean(KEY_OVERLAY, value).apply()

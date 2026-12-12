@@ -280,6 +280,8 @@ object TranslateRunner {
         if (pages.isEmpty()) return
         if (!TranslateSettings.isEnabled(context)) return
         this.loader = loader
+        TranslateSettings.addPendingChapter(context, chapterId)
+        TranslateService.start(context)
         TranslateStore.record("chapter start chapter=$chapterId pages=${pages.size}")
         ChapterTranslationStatus.set(
             chapterId,
@@ -322,7 +324,10 @@ object TranslateRunner {
                     pages.size,
                 ),
             )
-            if (complete) cache(context).markChapterDone(chapterId, pages.size)
+            if (complete) {
+                cache(context).markChapterDone(chapterId, pages.size)
+                TranslateSettings.removePendingChapter(context, chapterId)
+            }
             chapterStateFlow.value = ChapterState(pages.size, done, failed, false)
             if (done > 0) {
                 TranslateProgressNotifier.finished(context, done, pages.size)
@@ -330,6 +335,9 @@ object TranslateRunner {
                 TranslateProgressNotifier.cancel(context)
             }
             TranslateStore.record("chapter done chapter=$chapterId $done/${pages.size} failed=$failed")
+            if (done == pages.size || failed > 0) {
+                TranslateService.stop(context)
+            }
         }
     }
 

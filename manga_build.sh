@@ -181,6 +181,11 @@ python3 lite/r16_translation_fix.py
 git add -A
 git commit -q -m "wire the translate switch and add the progress notification"
 
+### r17: chapter translation keeps running in the background
+python3 lite/r17_translation_fix.py
+git add -A
+git commit -q -m "run chapter translation as a foreground service"
+
 ### Keep only Arabic and English resources
 cat > /tmp/loc.py <<'PYEOF'
 import re
