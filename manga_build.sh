@@ -233,6 +233,11 @@ cp lite/fonts/almarai_bold.ttf lite/fonts/amiri_bold.ttf lite/fonts/noto_naskh_b
 git add -A
 git commit -q -m "add the Arabic font and size choice for the translation"
 
+### r27: he can bring his own font file
+python3 lite/r27_translation_fix.py
+git add -A
+git commit -q -m "let him pick a font file from his storage"
+
 ### Keep only Arabic and English resources
 cat > /tmp/loc.py <<'PYEOF'
 import re

@@ -64,7 +64,7 @@ object TranslateSettings {
 
     fun isEnabled(context: Context): Boolean = init(context).getBoolean(KEY_ENABLED, false)
 
-    enum class Font { SYSTEM, ALMARAI, AMIRI, NOTO_NASKH }
+    enum class Font { SYSTEM, ALMARAI, AMIRI, NOTO_NASKH, USER }
 
     enum class Size(val scale: Float) {
         SMALL(0.85f),
@@ -97,10 +97,31 @@ object TranslateSettings {
             Font.ALMARAI -> loadTypeface(context, "fonts/almarai_bold.ttf")
             Font.AMIRI -> loadTypeface(context, "fonts/amiri_bold.ttf")
             Font.NOTO_NASKH -> loadTypeface(context, "fonts/noto_naskh_bold.ttf")
+            Font.USER -> userFontFile(context).takeIf { it.isFile }?.let { file ->
+                runCatching { android.graphics.Typeface.createFromFile(file) }.getOrNull()
+            } ?: android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.NORMAL)
         }
         cachedFont = chosen
         cachedTypeface = loaded
         return loaded
+    }
+
+    /** Where a font he picked from his own storage is kept, in the app's own folder. */
+    fun userFontFile(context: Context): java.io.File = java.io.File(context.filesDir, "translate_font.ttf")
+
+    fun hasUserFont(context: Context): Boolean = userFontFile(context).isFile
+
+    fun clearUserFont(context: Context) {
+        runCatching { userFontFile(context).delete() }
+        if (font(context) == Font.USER) setFont(context, Font.SYSTEM)
+        cachedTypeface = null
+        cachedFont = null
+    }
+
+    /** Forgets the cached typeface so the next render picks up a new choice. */
+    fun invalidateTypeface() {
+        cachedTypeface = null
+        cachedFont = null
     }
 
     private fun loadTypeface(context: Context, path: String): android.graphics.Typeface = runCatching {

@@ -191,6 +191,51 @@ private fun TranslateSettingsScreen(activity: ComponentActivity) {
             sizeChoice = TranslateSettings.Size.LARGE
             TranslateSettings.setSize(activity, sizeChoice)
         }
+        val hasUserFont = remember(fontChoice) { TranslateSettings.hasUserFont(activity) }
+        val pickFontFile = androidx.activity.compose.rememberLauncherForActivityResult(
+            androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+        ) { uri ->
+            if (uri != null) {
+                val imported = runCatching {
+                    activity.contentResolver.openInputStream(uri)?.use { input ->
+                        TranslateSettings.userFontFile(activity).outputStream()
+                            .use { output -> input.copyTo(output) }
+                    }
+                    android.graphics.Typeface.createFromFile(TranslateSettings.userFontFile(activity))
+                }.isSuccess
+                if (imported) {
+                    TranslateSettings.invalidateTypeface()
+                    fontChoice = TranslateSettings.Font.USER
+                    TranslateSettings.setFont(activity, fontChoice)
+                } else {
+                    runCatching { TranslateSettings.userFontFile(activity).delete() }
+                    TranslateSettings.invalidateTypeface()
+                    TranslateStore.record("font import failed: the file is not a font the phone can read")
+                }
+            }
+        }
+        EngineChoice(
+            title = "خط من جهازك",
+            subtitle = if (hasUserFont) {
+                "Your own font file, kept on the phone and never uploaded."
+            } else {
+                "Pick a font file from your storage. It stays on your phone."
+            },
+            selected = fontChoice == TranslateSettings.Font.USER,
+        ) {
+            pickFontFile.launch(arrayOf("*/*"))
+        }
+        if (hasUserFont) {
+            EngineChoice(
+                title = "إزالة خطك",
+                subtitle = "Forget the font you picked and go back to the system font.",
+                selected = false,
+            ) {
+                TranslateSettings.clearUserFont(activity)
+                TranslateSettings.invalidateTypeface()
+                fontChoice = TranslateSettings.font(activity)
+            }
+        }
         Text(
             "معاينة كل الخطوط",
             style = MaterialTheme.typography.titleMedium,
@@ -203,10 +248,21 @@ private fun TranslateSettingsScreen(activity: ComponentActivity) {
                 TranslateSettings.Font.NOTO_NASKH to "fonts/noto_naskh_bold.ttf",
             )
         }
-        TranslateSettings.Font.entries.forEach { option ->
+        val previewOptions = TranslateSettings.Font.entries.filter {
+            it != TranslateSettings.Font.USER || TranslateSettings.hasUserFont(activity)
+        }
+        previewOptions.forEach { option ->
             val family = remember(option) {
                 val path = assetFonts[option]
-                if (path == null) {
+                if (option == TranslateSettings.Font.USER) {
+                    runCatching {
+                        androidx.compose.ui.text.font.FontFamily(
+                            androidx.compose.ui.text.font.Font(
+                                TranslateSettings.userFontFile(activity),
+                            ),
+                        )
+                    }.getOrDefault(androidx.compose.ui.text.font.FontFamily.Default)
+                } else if (path == null) {
                     androidx.compose.ui.text.font.FontFamily.Default
                 } else {
                     runCatching {
