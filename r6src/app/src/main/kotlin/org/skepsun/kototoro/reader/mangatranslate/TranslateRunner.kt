@@ -24,6 +24,7 @@ import org.skepsun.kototoro.parsers.model.ContentPage
 import org.skepsun.kototoro.reader.domain.PageLoader
 import org.skepsun.kototoro.reader.ui.pager.ReaderPage
 import java.util.concurrent.ConcurrentHashMap
+import java.io.File
 import kotlin.math.roundToInt
 
 /**
@@ -99,7 +100,13 @@ object TranslateRunner {
     /** The translated page if it is already on the disk, without any network. */
     fun hydrate(context: Context, pageId: Long): TranslateState {
         val current = TranslateStore.mutable(pageId).value
-        if (current is TranslateState.Done) return current
+        if (current is TranslateState.Done) {
+            if (current.imageUri.isReadable()) return current
+            // The file behind a remembered translation went missing: forget it and fall back to
+            // the original page. A translation must never stop a chapter from opening.
+            TranslateStore.mutable(pageId).value = TranslateState.Idle
+            TranslateStore.record("stale translation page=$pageId dropped")
+        }
         if (!TranslateSettings.isEnabled(context)) return current
         val overlay = TranslateSettings.isOverlayBackground(context)
         val store = cache(context)
@@ -120,10 +127,32 @@ object TranslateRunner {
         return done
     }
 
-    /** The uri the reader should draw for this page, translated when we have it. */
+    /** The uri the reader should draw for this page, translated when we have it and it is readable. */
     fun translatedUri(context: Context, pageId: Long): Uri? {
         if (autoPaused) return null
-        return (hydrate(context, pageId) as? TranslateState.Done)?.imageUri
+        val done = hydrate(context, pageId) as? TranslateState.Done ?: return null
+        if (done.imageUri.isReadable()) return done.imageUri
+        TranslateStore.mutable(pageId).value = TranslateState.Idle
+        TranslateStore.record("stale translation page=$pageId dropped")
+        return null
+    }
+
+    /** Whether a translated file is still there, for the reader pipeline to check. */
+    fun isUriReadable(uri: Uri): Boolean = uri.isReadable()
+
+    private fun Uri.isReadable(): Boolean = runCatching {
+        if (scheme != "file") return@runCatching true
+        val path = path ?: return@runCatching false
+        File(path).isFile
+    }.getOrDefault(true)
+
+    /** Forgets one chapter's translation, so it can be translated again from scratch. */
+    fun clearChapter(context: Context, chapterId: Long) {
+        val store = cache(context)
+        val removed = store.clearChapter(chapterId)
+        ChapterTranslationStatus.clear(chapterId)
+        TranslateStore.record("chapter cleared chapter=$chapterId pages=$removed")
+        TranslateNotice.show(context, "Chapter translation cleared")
     }
 
     fun submit(context: Context, loader: PageLoader, page: ContentPage, force: Boolean = false) {

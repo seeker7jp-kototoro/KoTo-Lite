@@ -21,6 +21,9 @@ class TranslateCache(context: Context) {
     /** Translations of downloaded chapters live here and are never evicted. */
     private val pinnedRoot = File(root, "pinned")
 
+    @Volatile
+    private var swept = false
+
     init {
         // A layout change in the renderer makes every stored page stale: drop them once per version.
         val marker = File(root, ".version")
@@ -33,6 +36,10 @@ class TranslateCache(context: Context) {
             root.mkdirs()
             runCatching { marker.writeText(VERSION.toString()) }
         }
+        if (!swept) {
+            swept = true
+            runCatching { sweep() }
+        }
     }
 
     fun key(pageId: Long, overlay: Boolean, engine: String): String {
@@ -42,7 +49,7 @@ class TranslateCache(context: Context) {
     }
 
     fun read(key: String): Pair<List<TranslateBlock>, Uri>? =
-        readFrom(root, key) ?: readFrom(pinnedRoot, key)
+        readFrom(pinnedRoot, key) ?: readFrom(root, key)
 
     private fun readFrom(dir: File, key: String): Pair<List<TranslateBlock>, Uri>? {
         val json = File(dir, "$key.json")
@@ -113,6 +120,47 @@ class TranslateCache(context: Context) {
         return runCatching {
             file.readText().split(',').mapNotNull { it.trim().toLongOrNull() }
         }.getOrNull()
+    }
+
+    /** Forgets one stored page, in both folders. */
+    fun delete(key: String) {
+        for (dir in arrayOf(root, pinnedRoot)) {
+            File(dir, "$key.jpg").delete()
+            File(dir, "$key.json").delete()
+        }
+    }
+
+    /** Forgets everything stored for one chapter: its pages, its page list and its marker. */
+    fun clearChapter(chapterId: Long): Int {
+        val pages = manifest(chapterId).orEmpty()
+        var removed = 0
+        for (pageId in pages) {
+            for (overlay in booleanArrayOf(false, true)) {
+                val key = key(pageId, overlay, "fast")
+                if (File(pinnedRoot, "$key.jpg").isFile || File(root, "$key.jpg").isFile) removed++
+                delete(key)
+            }
+        }
+        File(pinnedRoot, "pages-$chapterId.txt").delete()
+        File(pinnedRoot, "chapter-$chapterId.done").delete()
+        return removed
+    }
+
+    /** Removes half written files and entries whose picture or data went missing. */
+    fun sweep() {
+        for (dir in arrayOf(root, pinnedRoot)) {
+            val files = dir.listFiles() ?: continue
+            for (file in files) {
+                if (file.name.endsWith(".part")) {
+                    file.delete()
+                    continue
+                }
+                val name = file.name.substringBeforeLast('.')
+                val other = if (file.name.endsWith(".jpg")) "$name.json" else "$name.jpg"
+                if (!other.endsWith(".jpg") && !other.endsWith(".json")) continue
+                if (!File(dir, other).isFile) file.delete()
+            }
+        }
     }
 
     fun markChapterDone(chapterId: Long, pages: Int) {
